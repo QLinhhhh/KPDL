@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ôn thi Khai phá dữ liệu (KPDL)</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">KPDL</span>
+        <div>
+          <h1>Ôn thi Khai phá dữ liệu</h1>
+          <p class="brand-sub">Lý thuyết trực quan (LaTeX + hình/GIF) &amp; Kho 1.000 bài tập ôn thi</p>
+        </div>
+      </div>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button id="nav-theory" class="nav-btn active" type="button">
+          Lý thuyết
+          <span class="nav-pill">10 bài</span>
+        </button>
+        <button id="nav-practice" class="nav-btn" type="button">
+          Bài tập
+          <span class="nav-pill">1.000 câu</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app-root" class="app-root"></main>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script>window.KPDL_LESSONS = [];</script>
+  <script src="data/lesson01.js"></script>
+  <script src="data/lesson02.js"></script>
+  <script src="data/lesson03.js"></script>
+  <script src="data/lesson04.js"></script>
+  <script src="data/lesson05.js"></script>
+  <script src="data/lesson06.js"></script>
+  <script src="data/lesson07.js"></script>
+  <script src="data/lesson08.js"></script>
+  <script src="data/lesson09.js"></script>
+  <script src="data/lesson10.js"></script>
+  <script src="data/exercises.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 356" width="760" height="356">
+
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: "Segoe UI", -apple-system, Roboto, sans-serif; }
+    .mono { font-family: Consolas, "Cascadia Code", monospace; }
+    .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+    .sub { font-size: 11.5px; fill: #94a3b8; }
+    .lbl { font-size: 12px; font-weight: 700; fill: #f1f5f9; }
+    .sm { font-size: 11px; fill: #cbd5e1; }
+    .xs { font-size: 10px; fill: #94a3b8; }
+  </style>
+
+  <rect width="760" height="356" rx="12" fill="#0d1526"/>
+  <rect x="0" y="0" width="760" height="52" rx="12" fill="#141f33"/>
+  <rect x="0" y="40" width="760" height="12" fill="#141f33"/>
+  <line x1="0" y1="52" x2="760" y2="52" stroke="#243044" stroke-width="1.2"/>
+  <text x="18" y="24" class="title">Kim tự tháp Business Intelligence & 2 Nhóm bài toán KPDL</text>
+  <text x="18" y="42" class="sub">Lưu ý: Truy vấn SQL / Thống kê (Tầng 3) nằm DƯỚI Khai phá dữ liệu (Tầng 4)</text>
+  <polygon points="145.0,72 255.0,72 276.0,111 124.0,111" fill="#14532d" stroke="#4ade80" stroke-width="1.3"/>
+  <text x="200" y="90" text-anchor="middle" class="lbl" style="font-size:11.5px;fill:#4ade80">Tầng 6: Ra quyết định</text>
+  <text x="200" y="105" text-anchor="middle" class="xs">Người dùng cuối</text>
+  <polygon points="124.0,116 276.0,116 297.0,155 103.0,155" fill="#3b2768" stroke="#a78bfa" stroke-width="1.3"/>
+  <text x="200" y="134" text-anchor="middle" class="lbl" style="font-size:11.5px;fill:#a78bfa">Tầng 5: Trực quan hóa</text>
+  <text x="200" y="149" text-anchor="middle" class="xs">Chuyên gia kinh doanh</text>
+  <polygon points="103.0,160 297.0,160 318.0,199 82.0,199" fill="#1e3a6e" stroke="#60a5fa" stroke-width="2.4"/>
+  <text x="200" y="178" text-anchor="middle" class="lbl" style="font-size:11.5px;fill:#60a5fa">Tầng 4: KHAI PHÁ DỮ LIỆU</text>
+  <text x="200" y="193" text-anchor="middle" class="xs">Chuyên gia phân tích DL</text>
+  <polygon points="82.0,204 318.0,204 339.0,243 61.0,243" fill="#3d2c12" stroke="#fbbf24" stroke-width="1.3"/>
+  <text x="200" y="222" text-anchor="middle" class="lbl" style="font-size:11.5px;fill:#fbbf24">Tầng 3: SQL / Thống kê / Báo cáo</text>
+  <text x="200" y="237" text-anchor="middle" class="xs">Thao tác dữ liệu (≠ KPDL)</text>
+  <polygon points="61.0,248 339.0,248 360.0,287 40.0,287" fill="#1a2333" stroke="#64748b" stroke-width="1.3"/>
+  <text x="200" y="266" text-anchor="middle" class="lbl" style="font-size:11.5px;fill:#64748b">Tầng 2: Tiền xử lý & Kho dữ liệu</text>
+  <text x="200" y="281" text-anchor="middle" class="xs">DBA</text>
+  <polygon points="40.0,292 360.0,292 381.0,331 19.0,331" fill="#131c2e" stroke="#475569" stroke-width="1.3"/>
+  <text x="200" y="310" text-anchor="middle" class="lbl" style="font-size:11.5px;fill:#475569">Tầng 1: Nguồn dữ liệu thô</text>
+  <text x="200" y="325" text-anchor="middle" class="xs">DBA (CSDL, Web, Y tế...)</text>
+  <rect x="405" y="72" width="335" height="264" rx="10" fill="#131e33" stroke="#243044" stroke-width="1.3"/>
+  <text x="572" y="96" text-anchor="middle" class="lbl" style="font-size:13px">2 Nhóm Bài Toán KPDL (Baesens)</text>
+  <rect x="422" y="112" width="301" height="100" rx="8" fill="#172a4a" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="436" y="133" class="lbl" style="fill:#60a5fa">1. KPDL Dự báo (Predictive — Có giám sát)</text>
+  <text x="436" y="153" class="sm">• Mục tiêu: Dự đoán nhãn / giá trị chưa biết</text>
+  <text x="436" y="172" class="sm">• Phân lớp (Classification): nhãn rời rạc</text>
+  <text x="436" y="191" class="sm">• Hồi quy (Regression), Dự báo, Survival</text>
+  <rect x="422" y="224" width="301" height="100" rx="8" fill="#15352b" stroke="#4ade80" stroke-width="1.6"/>
+  <text x="436" y="245" class="lbl" style="fill:#4ade80">2. KPDL Mô tả (Descriptive — Không giám sát)</text>
+  <text x="436" y="265" class="sm">• Mục tiêu: Khám phá cấu trúc, quy luật ẩn</text>
+  <text x="436" y="284" class="sm">• Phân cụm (Clustering): K-means, DBSCAN</text>
+  <text x="436" y="303" class="sm">• Luật kết hợp (Association): Apriori, FP-Growth</text>
+</svg>

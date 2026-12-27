@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 366" width="760" height="366">
+
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: "Segoe UI", -apple-system, Roboto, sans-serif; }
+    .mono { font-family: Consolas, "Cascadia Code", monospace; }
+    .title { font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+    .sub { font-size: 11.5px; fill: #94a3b8; }
+    .lbl { font-size: 12px; font-weight: 700; fill: #f1f5f9; }
+    .sm { font-size: 11px; fill: #cbd5e1; }
+    .xs { font-size: 10px; fill: #94a3b8; }
+  </style>
+
+  <rect width="760" height="366" rx="12" fill="#0d1526"/>
+  <rect x="0" y="0" width="760" height="52" rx="12" fill="#141f33"/>
+  <rect x="0" y="40" width="760" height="12" fill="#141f33"/>
+  <line x1="0" y1="52" x2="760" y2="52" stroke="#243044" stroke-width="1.2"/>
+  <text x="18" y="24" class="title">NLP: 6 Mức phân tích ngôn ngữ, Tách từ tiếng Việt & Lược đồ BIO</text>
+  <text x="18" y="42" class="sub">Tiếng Việt đơn âm tiết → khoảng trắng chỉ ngăn âm tiết (hình vị), bắt buộc phải tách từ</text>
+  <rect x="20" y="68" width="290" height="282" rx="10" fill="#131e33" stroke="#243044" stroke-width="1.3"/>
+  <text x="165" y="90" text-anchor="middle" class="lbl" style="fill:#60a5fa">6 Mức phân tích ngôn ngữ học</text>
+  <rect x="36" y="104" width="258" height="31" rx="6" fill="#0d1526" stroke="#4ade80" stroke-opacity="0.7" stroke-width="1.4"/>
+  <text x="48" y="124" class="sm" style="fill:#4ade80;font-weight:700">6. World Knowledge</text>
+  <text x="284" y="124" text-anchor="end" class="xs">Tri thức thế giới</text>
+  <rect x="36" y="143" width="258" height="31" rx="6" fill="#0d1526" stroke="#22d3ee" stroke-opacity="0.7" stroke-width="1.4"/>
+  <text x="48" y="163" class="sm" style="fill:#22d3ee;font-weight:700">5. Pragmatic</text>
+  <text x="284" y="163" text-anchor="end" class="xs">Dụng học / ý định nói</text>
+  <rect x="36" y="182" width="258" height="31" rx="6" fill="#0d1526" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.4"/>
+  <text x="48" y="202" class="sm" style="fill:#60a5fa;font-weight:700">4. Discourse</text>
+  <text x="284" y="202" text-anchor="end" class="xs">Diễn ngôn (liên kết câu)</text>
+  <rect x="36" y="221" width="258" height="31" rx="6" fill="#0d1526" stroke="#a78bfa" stroke-opacity="0.7" stroke-width="1.4"/>
+  <text x="48" y="241" class="sm" style="fill:#a78bfa;font-weight:700">3. Semantics</text>
+  <text x="284" y="241" text-anchor="end" class="xs">Ngữ nghĩa của câu</text>
+  <rect x="36" y="260" width="258" height="31" rx="6" fill="#0d1526" stroke="#fbbf24" stroke-opacity="0.7" stroke-width="1.4"/>
+  <text x="48" y="280" class="sm" style="fill:#fbbf24;font-weight:700">2. Syntax</text>
+  <text x="284" y="280" text-anchor="end" class="xs">Cú pháp / ngữ pháp</text>
+  <rect x="36" y="299" width="258" height="31" rx="6" fill="#0d1526" stroke="#f87171" stroke-opacity="0.7" stroke-width="1.4"/>
+  <text x="48" y="319" class="sm" style="fill:#f87171;font-weight:700">1. Morphology</text>
+  <text x="284" y="319" text-anchor="end" class="xs">Hình thái / cấu tạo từ</text>
+  <rect x="328" y="68" width="412" height="132" rx="10" fill="#131e33" stroke="#243044" stroke-width="1.3"/>
+  <text x="534" y="90" text-anchor="middle" class="lbl" style="fill:#fbbf24">Đặc thù tiếng Việt: Lỗi chồng chéo Longest Matching</text>
+  <text x="344" y="114" class="xs">Câu gốc: "Học sinh học sinh học."</text>
+  <rect x="344" y="124" width="380" height="28" rx="6" fill="#4c1d24" stroke="#f87171"/>
+  <text x="356" y="142" class="sm" style="fill:#f87171">✕ Sai:  [Học sinh] | [học sinh] | [học].</text>
+  <rect x="344" y="160" width="380" height="28" rx="6" fill="#15352b" stroke="#4ade80"/>
+  <text x="356" y="178" class="sm" style="fill:#4ade80">✓ Đúng: [Học sinh] | [học] | [sinh học].</text>
+  <rect x="328" y="214" width="412" height="136" rx="10" fill="#131e33" stroke="#243044" stroke-width="1.3"/>
+  <text x="534" y="236" text-anchor="middle" class="lbl" style="fill:#a78bfa">Gán nhãn thực thể NER (Lược đồ B - I - O)</text>
+  <rect x="342" y="252" width="72" height="52" rx="7" fill="#1e3a6e" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="378.0" y="272" text-anchor="middle" class="sm" style="fill:#f1f5f9;font-weight:700">Mark</text>
+  <text x="378.0" y="294" text-anchor="middle" class="xs mono" style="fill:#60a5fa;font-weight:700">B-PER</text>
+  <rect x="424" y="252" width="100" height="52" rx="7" fill="#1e3a6e" stroke="#60a5fa" stroke-width="1.6"/>
+  <text x="474.0" y="272" text-anchor="middle" class="sm" style="fill:#f1f5f9;font-weight:700">Zuckerberg</text>
+  <text x="474.0" y="294" text-anchor="middle" class="xs mono" style="fill:#60a5fa;font-weight:700">I-PER</text>
+  <rect x="534" y="252" width="84" height="52" rx="7" fill="#1a2333" stroke="#94a3b8" stroke-width="1.6"/>
+  <text x="576.0" y="272" text-anchor="middle" class="sm" style="fill:#f1f5f9;font-weight:700">sáng_lập</text>
+  <text x="576.0" y="294" text-anchor="middle" class="xs mono" style="fill:#94a3b8;font-weight:700">O</text>
+  <rect x="628" y="252" width="84" height="52" rx="7" fill="#15352b" stroke="#4ade80" stroke-width="1.6"/>
+  <text x="670.0" y="272" text-anchor="middle" class="sm" style="fill:#f1f5f9;font-weight:700">Facebook</text>
+  <text x="670.0" y="294" text-anchor="middle" class="xs mono" style="fill:#4ade80;font-weight:700">B-ORG</text>
+  <text x="534" y="330" text-anchor="middle" class="xs">B- (Begin): mở đầu thực thể | I- (Inside): tiếp nối | O (Outside): ngoài thực thể</text>
+</svg>
