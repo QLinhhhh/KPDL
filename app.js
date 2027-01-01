@@ -3,6 +3,7 @@
   const Q_TYPES = ['Chọn một', 'Chọn nhiều', 'Điền số'];
   const STORAGE_PRACTICE_LOG = 'kpdl_practice_log_v1';
   const STORAGE_SELFCHECK = 'kpdl_selfcheck_v1';
+  const STORAGE_QUIZ_SCORES = 'kpdl_quiz_scores_v1';
   const BANK_PAGE_SIZE = 20;
 
   function getKatex() {
@@ -93,6 +94,17 @@
     return nums.concat(theory);
   }
 
+  function gradeQuizQuestion(q, ans) {
+    if (q.type === 'essay') return null;
+    if (q.type === 'numeric') {
+      const v = parseNumericAnswer(ans);
+      const tol = Math.max(Number(q.margin || 0), 1e-9) + 1e-9;
+      return Number.isFinite(v) && Math.abs(v - Number(q.answer)) <= tol;
+    }
+    const picked = Array.isArray(ans) ? ans : [];
+    return picked.length === q.answer.length && q.answer.every((i) => picked.includes(i));
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       fmt,
@@ -101,6 +113,7 @@
       questionWeight,
       parseNumericAnswer,
       gradeQuestion,
+      gradeQuizQuestion,
       formatNumVi,
       buildMockExam,
     };
@@ -141,11 +154,17 @@
     selfCheckFigs: {},
   };
   const Q_BY_ID = new Map(EX.questions.map((q) => [q.id, q]));
+  const QUIZZES = (window.KPDL_QUIZZES || []).slice().sort((a, b) => a.quizNumber - b.quizNumber);
 
   const state = {
-    mainTab: 'theory', // 'theory' | 'practice'
+    mainTab: 'theory', // 'theory' | 'practice' | 'quiz'
     selectedLessonId: LESSONS[0] ? LESSONS[0].id : null,
     sidebarQuery: '',
+    // Quiz page state (only lessons with quizzes)
+    selectedQuizId: QUIZZES[0] ? QUIZZES[0].id : null,
+    quizAnswers: {}, // { [quizId]: { [qIdx]: string | number[] } }
+    quizSubmitted: {}, // { [quizId]: boolean }
+    quizScores: loadStore(STORAGE_QUIZ_SCORES, {}),
     // Practice section state
     practiceTab: 'bank', // 'bank' | 'session' | 'guides' | 'selfcheck'
     practiceLog: loadStore(STORAGE_PRACTICE_LOG, {}),
@@ -1016,16 +1035,235 @@
     return renderPracticeNav() + body;
   }
 
+  // ==================== QUIZ PAGE (MAPPED BY LESSON, SKIP LESSONS WITHOUT QUIZ) ====================
+
+  function getQuizAnsMap(quizId) {
+    if (!state.quizAnswers[quizId]) state.quizAnswers[quizId] = {};
+    return state.quizAnswers[quizId];
+  }
+
+  function evaluateQuiz(quiz) {
+    const ansMap = getQuizAnsMap(quiz.id);
+    let earned = 0;
+    let maxAuto = 0;
+    let correct = 0;
+    let autoCount = 0;
+    let essayCount = 0;
+    quiz.questions.forEach((q, idx) => {
+      if (q.type === 'essay') {
+        essayCount++;
+        return;
+      }
+      autoCount++;
+      maxAuto += q.pts;
+      if (gradeQuizQuestion(q, ansMap[idx])) {
+        earned += q.pts;
+        correct++;
+      }
+    });
+    earned = Math.round(earned * 100) / 100;
+    maxAuto = Math.round(maxAuto * 100) / 100;
+    return { earned, maxAuto, correct, autoCount, essayCount };
+  }
+
+  function renderQuizView() {
+    if (!QUIZZES.length) return '<div class="card">Chưa có đề Quiz nào.</div>';
+    const activeQuiz = QUIZZES.find((qz) => qz.id === state.selectedQuizId) || QUIZZES[0];
+
+    // Group strictly by lessons that actually have quizzes
+    const byLesson = new Map();
+    QUIZZES.forEach((qz) => {
+      if (!byLesson.has(qz.lessonNumber)) {
+        byLesson.set(qz.lessonNumber, { lessonNumber: qz.lessonNumber, lessonTitle: qz.lessonTitle, items: [] });
+      }
+      byLesson.get(qz.lessonNumber).items.push(qz);
+    });
+
+    const sideGroups = Array.from(byLesson.values())
+      .sort((a, b) => a.lessonNumber - b.lessonNumber)
+      .map((grp) => {
+        const itemsHtml = grp.items
+          .map((qz) => {
+            const act = qz.id === activeQuiz.id ? ' active' : '';
+            const sc = state.quizScores[qz.id];
+            const pill = sc
+              ? '<span class="badge badge-success">' + sc.earned + '/' + sc.maxAuto + 'đ</span>'
+              : '<span class="lesson-count">' + qz.questions.length + ' câu</span>';
+            return (
+              '<button type="button" class="lesson-item compact' + act + '" data-action="select-quiz" data-id="' + esc(qz.id) + '">' +
+              '<div class="lesson-item-top"><span class="lesson-name">' + esc(qz.title) + '</span>' + pill + '</div>' +
+              '<span class="lesson-file">' + qz.questions.length + ' câu · ' + qz.points + ' điểm</span>' +
+              '</button>'
+            );
+          })
+          .join('');
+        return '<div class="guide-group"><div class="guide-group-title">' + esc(grp.lessonTitle) + '</div>' + itemsHtml + '</div>';
+      })
+      .join('');
+
+    const totalQs = QUIZZES.reduce((s, qz) => s + qz.questions.length, 0);
+    const ansMap = getQuizAnsMap(activeQuiz.id);
+    const submitted = !!state.quizSubmitted[activeQuiz.id];
+
+    let resultBanner = '';
+    if (submitted) {
+      const ev = evaluateQuiz(activeQuiz);
+      const pct = ev.maxAuto > 0 ? Math.round((ev.earned / ev.maxAuto) * 100) : 0;
+      const essayNote = ev.essayCount ? ' · ' + ev.essayCount + ' câu tự luận tự đối chiếu đáp án mẫu bên dưới' : '';
+      resultBanner =
+        '<div class="result-banner">' +
+        '<div>' +
+        '<div class="result-kicker">KẾT QUẢ · ' + esc(activeQuiz.title.toUpperCase()) + '</div>' +
+        '<div class="result-score">' + ev.earned + ' / ' + ev.maxAuto + ' điểm (' + pct + '%)</div>' +
+        '<div class="result-sub">Đúng ' + ev.correct + ' / ' + ev.autoCount + ' câu tự chấm' + essayNote + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary" data-action="quiz-reset">Làm lại đề này</button>' +
+        '</div>';
+    }
+
+    const contextHtml = (activeQuiz.contextBlocks || [])
+      .map((cb) => {
+        const parts = [];
+        if (cb.title) parts.push('<div class="quiz-ctx-title">' + fmt(cb.title) + '</div>');
+        if (cb.text) parts.push('<p class="block-text">' + fmt(cb.text) + '</p>');
+        if (cb.svg) parts.push('<div class="quiz-svg-wrap">' + cb.svg + '</div>');
+        if (cb.table) parts.push(renderSimpleTable(cb.table));
+        return '<div class="block quiz-context-block">' + parts.join('') + '</div>';
+      })
+      .join('');
+
+    const headerCard =
+      '<div class="card">' +
+      '<div class="lesson-header-meta">' +
+      '<span class="badge badge-primary">' + esc(activeQuiz.lessonTitle) + '</span>' +
+      '<span class="badge">' + activeQuiz.questions.length + ' câu · ' + activeQuiz.points + ' điểm</span>' +
+      '<button type="button" class="btn btn-sm" style="margin-left:auto" data-action="goto-lesson-theory" data-id="' + esc(activeQuiz.lessonId) + '">Xem lý thuyết bài này</button>' +
+      '</div>' +
+      '<h2 class="lesson-title">' + esc(activeQuiz.title) + '</h2>' +
+      '<p class="lesson-summary">' + fmt(activeQuiz.instructions) + '</p>' +
+      contextHtml +
+      '</div>';
+
+    const questionsHtml = activeQuiz.questions
+      .map((q, idx) => {
+        const val = ansMap[idx];
+        const verdict = submitted ? gradeQuizQuestion(q, val) : null;
+        const typeLabel = q.type === 'numeric' ? 'Điền số' : q.type === 'multi' ? 'Chọn nhiều' : q.type === 'essay' ? 'Tự luận ngắn' : 'Chọn một';
+        const statusBadge = submitted
+          ? (q.type === 'essay'
+              ? '<span class="badge badge-warn">Tự đối chiếu</span>'
+              : verdict
+                ? '<span class="badge badge-success">Đúng (+' + q.pts + 'đ)</span>'
+                : '<span class="badge badge-danger">Sai (0đ)</span>')
+          : '';
+        const cardCls = submitted && q.type !== 'essay' ? (verdict ? ' quiz-ok' : ' quiz-bad') : '';
+
+        let bodyHtml = '';
+        if (q.type === 'numeric') {
+          const marginNote = q.margin ? ' (sai số cho phép ±' + q.margin + ')' : '';
+          bodyHtml =
+            '<div class="numeric-box">' +
+            '<input class="form-control numeric-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Nhập đáp án số..." data-quiz-input="' + idx + '" value="' + esc(val || '') + '"' + (submitted ? ' disabled' : '') + '>' +
+            (marginNote ? '<span class="numeric-label">' + marginNote + '</span>' : '') +
+            '</div>';
+        } else if (q.type === 'essay') {
+          bodyHtml =
+            '<textarea class="form-control quiz-textarea" rows="3" placeholder="Nhập câu trả lời của bạn..." data-quiz-input="' + idx + '"' + (submitted ? ' disabled' : '') + '>' + esc(val || '') + '</textarea>';
+        } else {
+          const picked = Array.isArray(val) ? val : [];
+          bodyHtml =
+            '<div class="options-grid">' +
+            q.options
+              .map((opt, optIdx) => {
+                const isPicked = picked.includes(optIdx);
+                const isRight = q.answer.includes(optIdx);
+                let cls = 'option-btn';
+                if (submitted) {
+                  if (isRight) cls += ' correct';
+                  else if (isPicked) cls += ' wrong';
+                } else if (isPicked) {
+                  cls += ' selected';
+                }
+                const marker = q.type === 'multi' ? (isPicked ? '✓' : '') : String(optIdx + 1);
+                return (
+                  '<button type="button" class="' + cls + '"' + (submitted ? ' disabled' : '') + ' data-action="quiz-pick" data-q="' + idx + '" data-opt="' + optIdx + '">' +
+                  '<span class="option-letter' + (q.type === 'multi' ? ' option-check' : '') + '">' + marker + '</span>' +
+                  '<span>' + fmt(opt) + '</span>' +
+                  '</button>'
+                );
+              })
+              .join('') +
+            '</div>';
+        }
+
+        let solHtml = '';
+        if (submitted) {
+          const solCls = q.type === 'essay' ? '' : (verdict ? ' verdict-ok' : ' verdict-bad');
+          let ansLine = '';
+          if (q.type === 'numeric') {
+            ansLine = '<div class="sol-line"><strong>Đáp án chuẩn:</strong> <code>' + q.answer + '</code>' + (q.margin ? ' (±' + q.margin + ')' : '') + '</div>';
+          } else if (q.type === 'essay') {
+            ansLine = '<div class="sol-line"><strong>Đáp án tham khảo:</strong> ' + fmt(q.sampleAnswer || '') + '</div>';
+          } else {
+            const labels = q.answer.map((aIdx) => esc(q.options[aIdx])).join(' · ');
+            ansLine = '<div class="sol-line"><strong>Đáp án đúng:</strong> ' + labels + '</div>';
+          }
+          solHtml =
+            '<div class="solution-box' + solCls + '">' +
+            ansLine +
+            (q.explanation ? '<div class="sol-idea"><strong>Giải thích:</strong> ' + fmt(q.explanation) + '</div>' : '') +
+            '</div>';
+        }
+
+        return (
+          '<article class="card quiz-q-card' + cardCls + '">' +
+          '<div class="q-head">' +
+          '<div class="bank-meta">' +
+          '<span class="badge badge-primary">Câu ' + q.num + '</span>' +
+          '<span class="badge">' + typeLabel + ' · ' + q.pts + ' điểm</span>' +
+          statusBadge +
+          '</div>' +
+          '</div>' +
+          '<h3 class="q-prompt">' + fmt(q.prompt) + '</h3>' +
+          bodyHtml +
+          solHtml +
+          '</article>'
+        );
+      })
+      .join('');
+
+    const footerActions =
+      '<div class="card quiz-actions">' +
+      (!submitted
+        ? '<button type="button" class="btn btn-primary" data-action="quiz-submit">Nộp bài &amp; chấm điểm</button>' +
+          '<button type="button" class="btn" data-action="quiz-reveal">Xem đáp án &amp; lời giải</button>'
+        : '<button type="button" class="btn btn-primary" data-action="quiz-reset">Làm lại đề này</button>') +
+      '</div>';
+
+    return (
+      '<div class="study-layout">' +
+      '<aside class="sidebar">' +
+      '<div class="sidebar-head"><h2>Quiz theo bài (' + QUIZZES.length + ')</h2><span class="badge">' + totalQs + ' câu</span></div>' +
+      '<div class="lesson-list">' + sideGroups + '</div>' +
+      '</aside>' +
+      '<div class="content-panel">' + resultBanner + headerCard + questionsHtml + footerActions + '</div>' +
+      '</div>'
+    );
+  }
+
   function render() {
     const navT = document.getElementById('nav-theory');
     const navP = document.getElementById('nav-practice');
+    const navQ = document.getElementById('nav-quiz');
     if (navT && navP) {
       navT.classList.toggle('active', state.mainTab === 'theory');
       navP.classList.toggle('active', state.mainTab === 'practice');
     }
+    if (navQ) navQ.classList.toggle('active', state.mainTab === 'quiz');
     const root = document.getElementById('app-root');
     if (!root) return;
-    root.innerHTML = state.mainTab === 'theory' ? renderTheoryView() : renderPracticeView();
+    if (state.mainTab === 'quiz') root.innerHTML = renderQuizView();
+    else root.innerHTML = state.mainTab === 'theory' ? renderTheoryView() : renderPracticeView();
   }
 
   function stepSelfCheck(dir) {
@@ -1049,6 +1287,7 @@
 
   const navTheory = document.getElementById('nav-theory');
   const navPractice = document.getElementById('nav-practice');
+  const navQuiz = document.getElementById('nav-quiz');
   if (navTheory) {
     navTheory.addEventListener('click', () => {
       state.mainTab = 'theory';
@@ -1059,6 +1298,13 @@
   if (navPractice) {
     navPractice.addEventListener('click', () => {
       state.mainTab = 'practice';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+  if (navQuiz) {
+    navQuiz.addEventListener('click', () => {
+      state.mainTab = 'quiz';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -1093,6 +1339,11 @@
       if (it && it.ok === undefined) {
         it.ans = el.value;
         state.session.hint = '';
+      }
+    } else if (el.dataset && el.dataset.quizInput !== undefined && state.selectedQuizId) {
+      if (!state.quizSubmitted[state.selectedQuizId]) {
+        const qIdx = Number(el.dataset.quizInput);
+        getQuizAnsMap(state.selectedQuizId)[qIdx] = el.value;
       }
     }
   });
@@ -1261,6 +1512,50 @@
       render();
     } else if (act === 'sc-step') {
       stepSelfCheck(Number(btn.dataset.dir));
+    } else if (act === 'select-quiz') {
+      state.selectedQuizId = btn.dataset.id;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'goto-lesson-theory') {
+      state.selectedLessonId = btn.dataset.id;
+      state.mainTab = 'theory';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'quiz-pick' && state.selectedQuizId) {
+      if (state.quizSubmitted[state.selectedQuizId]) return;
+      const quiz = QUIZZES.find((qz) => qz.id === state.selectedQuizId);
+      if (!quiz) return;
+      const qIdx = Number(btn.dataset.q);
+      const optIdx = Number(btn.dataset.opt);
+      const q = quiz.questions[qIdx];
+      if (!q) return;
+      const map = getQuizAnsMap(quiz.id);
+      if (q.type === 'single') {
+        map[qIdx] = [optIdx];
+      } else {
+        const cur = Array.isArray(map[qIdx]) ? map[qIdx] : [];
+        map[qIdx] = cur.includes(optIdx) ? cur.filter((x) => x !== optIdx) : cur.concat([optIdx]);
+      }
+      render();
+    } else if (act === 'quiz-submit' || act === 'quiz-reveal') {
+      const quiz = QUIZZES.find((qz) => qz.id === state.selectedQuizId);
+      if (!quiz) return;
+      state.quizSubmitted[quiz.id] = true;
+      if (act === 'quiz-submit') {
+        const ev = evaluateQuiz(quiz);
+        const prev = state.quizScores[quiz.id];
+        if (!prev || ev.earned >= prev.earned) {
+          state.quizScores[quiz.id] = { earned: ev.earned, maxAuto: ev.maxAuto };
+          saveStore(STORAGE_QUIZ_SCORES, state.quizScores);
+        }
+      }
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'quiz-reset' && state.selectedQuizId) {
+      state.quizAnswers[state.selectedQuizId] = {};
+      state.quizSubmitted[state.selectedQuizId] = false;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
 

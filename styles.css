@@ -1396,6 +1396,61 @@ code {
   padding: 7px 10px;
 }
 
+/* Quiz Page */
+.quiz-context-block {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.quiz-ctx-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+
+.quiz-svg-wrap {
+  background: #0d1526;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.quiz-svg-wrap svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.quiz-q-card.quiz-ok {
+  border-color: var(--success-border);
+}
+
+.quiz-q-card.quiz-bad {
+  border-color: var(--danger-border);
+}
+
+.quiz-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.55;
+}
+
+.option-check {
+  border-radius: 5px;
+}
+
+.quiz-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 980px) {
   .study-layout,
   .exam-active-layout,

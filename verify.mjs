@@ -13,6 +13,7 @@ const {
   questionWeight,
   parseNumericAnswer,
   gradeQuestion,
+  gradeQuizQuestion,
   buildMockExam,
 } = require(path.join(dir, 'app.js'));
 
@@ -28,8 +29,13 @@ const exFile = path.join(dir, 'data', 'exercises.js');
 assert.ok(fs.existsSync(exFile), 'Missing data/exercises.js');
 vm.runInContext(fs.readFileSync(exFile, 'utf8'), sandbox, { filename: exFile });
 
+const quizFile = path.join(dir, 'data', 'quizzes.js');
+assert.ok(fs.existsSync(quizFile), 'Missing data/quizzes.js');
+vm.runInContext(fs.readFileSync(quizFile, 'utf8'), sandbox, { filename: quizFile });
+
 const lessons = sandbox.window.KPDL_LESSONS;
 const EX = sandbox.window.KPDL_EXERCISES;
+const QUIZZES = sandbox.window.KPDL_QUIZZES;
 assert.equal(lessons.length, 10, 'Expected exactly 10 theory lessons');
 
 // Strict LaTeX validator for both inline $...$ and display formulas
@@ -135,6 +141,36 @@ const mock55 = buildMockExam(EX.questions);
 assert.equal(mock55.length, 55, 'Mock exam must have 55 questions');
 assert.equal(mock55.reduce((s, q) => s + questionWeight(q), 0), 70, 'Mock exam must total 70 points');
 
+// Verify 8 classroom quizzes mapped strictly to lessons 2, 3, 4, 5, 6, 7 (no quizzes for 1, 8, 9, 10)
+assert.equal(QUIZZES.length, 8, 'Expected 8 classroom quizzes');
+const quizLessonNums = [...new Set(QUIZZES.map((qz) => qz.lessonNumber))].sort((a, b) => a - b);
+assert.deepEqual(quizLessonNums, [2, 3, 4, 5, 6, 7], 'Only lessons 2..7 should have quizzes');
+let totalQuizQuestions = 0;
+for (const qz of QUIZZES) {
+  validateInlineMathAndMarkdown(qz.instructions, qz.id);
+  for (const cb of qz.contextBlocks || []) {
+    validateInlineMathAndMarkdown(cb.title, qz.id);
+    validateInlineMathAndMarkdown(cb.text, qz.id);
+  }
+  for (const q of qz.questions) {
+    totalQuizQuestions++;
+    validateInlineMathAndMarkdown(q.prompt, `${qz.id}/q${q.num}`);
+    validateInlineMathAndMarkdown(q.explanation, `${qz.id}/q${q.num}`);
+    if (q.type === 'numeric') {
+      assert.ok(gradeQuizQuestion(q, String(q.answer)), `Exact numeric answer should pass ${qz.id}/q${q.num}`);
+      assert.ok(gradeQuizQuestion(q, String(q.answer).replace('.', ',')), `Comma decimal should pass ${qz.id}/q${q.num}`);
+      assert.ok(!gradeQuizQuestion(q, String(q.answer + (q.margin || 0) + 1)), `Wrong numeric should fail ${qz.id}/q${q.num}`);
+    } else if (q.type === 'single' || q.type === 'multi') {
+      assert.ok(gradeQuizQuestion(q, q.answer), `Correct option(s) should pass ${qz.id}/q${q.num}`);
+      assert.ok(!gradeQuizQuestion(q, []), `Empty option(s) should fail ${qz.id}/q${q.num}`);
+    } else if (q.type === 'essay') {
+      assert.equal(gradeQuizQuestion(q, 'test'), null, `Essay should return null (self-check)`);
+      validateInlineMathAndMarkdown(q.sampleAnswer, `${qz.id}/q${q.num}`);
+    }
+  }
+}
+assert.equal(totalQuizQuestions, 58, 'Expected 58 total questions across 8 quizzes');
+
 // Verify HTML, CSS, KaTeX font assets
 const indexHtml = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 for (const m of indexHtml.matchAll(/(?:src|href)="([^"]+)"/g)) {
@@ -146,8 +182,8 @@ for (const m of katexCss.matchAll(/url\((fonts\/[^)]+)\)/g)) {
 }
 assert.ok(fs.readFileSync(path.join(dir, 'styles.css'), 'utf8').includes('color-scheme: dark;'), 'Dark theme required');
 
-// Full UI flow smoke test across Theory + Practice Bank + Session + Guides + Self-Check
-const listeners = { navT: {}, navP: {}, root: {} };
+// Full UI flow smoke test across Theory + Practice Bank + Session + Guides + Self-Check + Quiz
+const listeners = { navT: {}, navP: {}, navQ: {}, root: {} };
 const mkEl = (bucket) => ({
   innerHTML: '',
   textContent: '',
@@ -159,10 +195,11 @@ const mkEl = (bucket) => ({
 const els = {
   'nav-theory': mkEl(listeners.navT),
   'nav-practice': mkEl(listeners.navP),
+  'nav-quiz': mkEl(listeners.navQ),
   'app-root': mkEl(listeners.root),
 };
 const uiBox = {
-  window: { KPDL_LESSONS: lessons, KPDL_EXERCISES: EX, katex, scrollTo() {}, confirm: () => true },
+  window: { KPDL_LESSONS: lessons, KPDL_EXERCISES: EX, KPDL_QUIZZES: QUIZZES, katex, scrollTo() {}, confirm: () => true },
   document: { getElementById: (id) => els[id] || null },
   localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); } },
   setInterval: () => 1,
@@ -196,4 +233,15 @@ assert.ok(els['app-root'].innerHTML.includes('50 Dạng bài tập') && els['app
 clickRoot({ action: 'practice-tab', tab: 'selfcheck' });
 assert.ok(els['app-root'].innerHTML.includes('65 Tình huống') && els['app-root'].innerHTML.includes('Từ dữ liệu đến tri thức'), 'Self-check tab should render');
 
-console.log(`PASS: 10 lessons (${totalSections} sections, ${totalExamples} examples, ${totalGifs} GIFs, ${totalImgs} SVGs, ${displayMathCount} display + ${inlineMathCount} inline KaTeX formulas) + 1,000 exercises + 50 guides + 65 scenarios verified.`);
+// 6. Switch to Quiz tab -> verify sidebar omits lessons without quizzes, select Quiz 10, fill & submit
+listeners.navQ.click();
+assert.ok(els['app-root'].innerHTML.includes('Quiz 3: Hiểu dữ liệu') && els['app-root'].innerHTML.includes('Quiz 10: Phân lớp (2)'), 'Quiz tab should list all 8 quizzes');
+assert.ok(!els['app-root'].innerHTML.includes('Bài 1 ·') && !els['app-root'].innerHTML.includes('Bài 8 ·') && !els['app-root'].innerHTML.includes('Bài 9 ·') && !els['app-root'].innerHTML.includes('Bài 10 ·'), 'Lessons without quizzes must not appear in Quiz sidebar');
+clickRoot({ action: 'select-quiz', id: 'quiz-10' });
+assert.ok(els['app-root'].innerHTML.includes('Node N5 (30)') && els['app-root'].innerHTML.includes('Gain Ratio (B)'), 'Quiz 10 should render decision-tree SVG and questions');
+listeners.root.input({ target: { dataset: { quizInput: '0' }, value: '0.6292' } });
+clickRoot({ action: 'quiz-pick', q: '6', opt: '1' });
+clickRoot({ action: 'quiz-submit' });
+assert.ok(els['app-root'].innerHTML.includes('KẾT QUẢ · QUIZ 10') && els['app-root'].innerHTML.includes('2.2 / 10 điểm'), 'Quiz 10 submit should grade Q1 (1pt) + Q7 (1.2pt) = 2.2/10');
+
+console.log(`PASS: 10 lessons (${totalSections} sections, ${totalExamples} examples, ${totalGifs} GIFs, ${totalImgs} SVGs, ${displayMathCount} display + ${inlineMathCount} inline KaTeX formulas) + 1,000 exercises + 50 guides + 65 scenarios + 8 quizzes (${totalQuizQuestions} questions) verified.`);
