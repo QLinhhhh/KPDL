@@ -1,6 +1,7 @@
 (function () {
   const LETTERS = ['A', 'B', 'C', 'D'];
-  const Q_TYPES = ['Chọn một', 'Chọn nhiều', 'Điền số'];
+  const STMT_LETTERS = 'abcdefghijk'.split('');
+  const Q_TYPES = ['Trắc nghiệm (1 đáp án)', 'Đúng / Sai', 'Điền số'];
   const STORAGE_PRACTICE_LOG = 'kpdl_practice_log_v1';
   const STORAGE_SELFCHECK = 'kpdl_selfcheck_v1';
   const STORAGE_QUIZ_SCORES = 'kpdl_quiz_scores_v1';
@@ -59,7 +60,8 @@
 
   function questionType(q) {
     if (!q.o || q.o.length === 0) return 2;
-    return Array.isArray(q.a) && q.a.length > 1 ? 1 : 0;
+    if (Array.isArray(q.tf)) return 1;
+    return 0;
   }
 
   function questionWeight(q) {
@@ -73,9 +75,13 @@
   }
 
   function gradeQuestion(q, ans) {
-    if (questionType(q) === 2) {
+    const t = questionType(q);
+    if (t === 2) {
       const v = parseNumericAnswer(ans);
       return Number.isFinite(v) && Math.abs(v - Number(q.a)) <= 0.000500000001;
+    }
+    if (t === 1) {
+      return !!(ans && typeof ans === 'object' && q.tf.every((truth, idx) => ans[idx] === truth));
     }
     const picked = Array.isArray(ans) ? ans : [];
     return picked.length === q.a.length && q.a.every((i) => picked.includes(i));
@@ -88,14 +94,71 @@
     });
   }
 
-  function buildMockExam(questions, rng) {
-    const nums = shuffle(questions.filter((q) => questionType(q) === 2), rng).slice(0, 15);
-    const theory = shuffle(questions.filter((q) => questionType(q) !== 2), rng).slice(0, 40);
-    return nums.concat(theory);
+  function getCalcTopicQuestions(questions, ct) {
+    const re = ct.kw ? new RegExp(ct.kw, 'i') : null;
+    return questions.filter(
+      (q) =>
+        questionType(q) === 2 &&
+        ct.topicIds.includes(q.t) &&
+        (!re || re.test(q.q + ' ' + (q.formula || '')))
+    );
+  }
+
+  // Final exam 40-question simulation (55 pts):
+  // Part I: 15 numeric questions covering ALL 11 calculation topics
+  // Part II: 15 single-choice + 10 True/False (fewer from DL/NLP/Recommendation)
+  function buildFinalMockExam(questions, finalExamSpec, rng) {
+    const pickedNum = [];
+    const usedIds = new Set();
+    const calcTopics = (finalExamSpec && finalExamSpec.calcTopics) || [];
+
+    // 1 question from each of the 11 calculation topics first
+    calcTopics.forEach((ct) => {
+      const pool = shuffle(getCalcTopicQuestions(questions, ct), rng).filter((q) => !usedIds.has(q.id));
+      if (pool.length) {
+        pickedNum.push(pool[0]);
+        usedIds.add(pool[0].id);
+      }
+    });
+    // Top up to 15 numeric questions
+    const extraNums = shuffle(questions.filter((q) => questionType(q) === 2 && !usedIds.has(q.id)), rng);
+    while (pickedNum.length < 15 && extraNums.length) {
+      const q = extraNums.shift();
+      pickedNum.push(q);
+      usedIds.add(q.id);
+    }
+
+    const isLowWeight = (q) => q.lesson === 6 || q.lesson === 7 || q.lesson === 8;
+    const takeWeighted = (typeCode, totalCount, maxLow) => {
+      const lowPool = shuffle(questions.filter((q) => questionType(q) === typeCode && isLowWeight(q) && !usedIds.has(q.id)), rng);
+      const corePool = shuffle(questions.filter((q) => questionType(q) === typeCode && !isLowWeight(q) && !usedIds.has(q.id)), rng);
+      const out = [];
+      // Ensure Kiến thức chung (lesson 0) is represented
+      const genIdx = corePool.findIndex((q) => q.lesson === 0);
+      if (genIdx >= 0) {
+        const g = corePool.splice(genIdx, 1)[0];
+        out.push(g);
+        usedIds.add(g.id);
+      }
+      const lowTake = lowPool.slice(0, maxLow);
+      lowTake.forEach((q) => { out.push(q); usedIds.add(q.id); });
+      for (const q of corePool) {
+        if (out.length >= totalCount) break;
+        out.push(q);
+        usedIds.add(q.id);
+      }
+      return shuffle(out, rng);
+    };
+
+    const pickedSingle = takeWeighted(0, 15, 2);
+    const pickedTf = takeWeighted(1, 10, 1);
+    return pickedNum.concat(pickedSingle, pickedTf);
   }
 
   function gradeQuizQuestion(q, ans) {
-    if (q.type === 'essay') return null;
+    if (q.type === 'tf') {
+      return !!(ans && typeof ans === 'object' && q.tf.every((truth, idx) => ans[idx] === truth));
+    }
     if (q.type === 'numeric') {
       const v = parseNumericAnswer(ans);
       const tol = Math.max(Number(q.margin || 0), 1e-9) + 1e-9;
@@ -115,7 +178,8 @@
       gradeQuestion,
       gradeQuizQuestion,
       formatNumVi,
-      buildMockExam,
+      getCalcTopicQuestions,
+      buildFinalMockExam,
     };
   }
 
@@ -166,7 +230,7 @@
     quizSubmitted: {}, // { [quizId]: boolean }
     quizScores: loadStore(STORAGE_QUIZ_SCORES, {}),
     // Practice section state
-    practiceTab: 'bank', // 'bank' | 'session' | 'guides' | 'selfcheck'
+    practiceTab: 'syllabus', // 'syllabus' | 'bank' | 'session' | 'guides' | 'selfcheck'
     practiceLog: loadStore(STORAGE_PRACTICE_LOG, {}),
     selfCheckLog: loadStore(STORAGE_SELFCHECK, {}),
     filter: {
@@ -187,6 +251,7 @@
     scFigIdx: 0,
     scOrder: [0, 1, 2, 3],
     scDraft: [],
+    scTfDraft: {},
     scChecked: false,
     timerId: null,
   };
@@ -205,6 +270,49 @@
     const head = '<thead><tr>' + rows[0].map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr></thead>';
     const body = '<tbody>' + rows.slice(1).map((r) => '<tr>' + r.map((c) => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody>';
     return '<div class="block table-wrap"><table class="data-table">' + head + body + '</table></div>';
+  }
+
+  // Shared True/False (Đúng / Sai) statement rows used by Practice Session, Self-Check & Quiz
+  function renderTfList(options, tfTruth, order, userMap, locked, actionName, extraAttrs, useFmt) {
+    const map = userMap && typeof userMap === 'object' ? userMap : {};
+    const ord = Array.isArray(order) && order.length === options.length ? order : options.map((_, i) => i);
+    const singleStmt = options.length === 1;
+    const renderTxt = useFmt ? fmt : esc;
+    return (
+      '<div class="tf-list">' +
+      ord
+        .map((origIdx, dispIdx) => {
+          const picked = map[origIdx];
+          const truth = tfTruth[origIdx];
+          let rowCls = 'tf-row';
+          if (locked) rowCls += picked === truth ? ' tf-ok' : ' tf-bad';
+
+          const mkBtn = (val, label) => {
+            let cls = 'tf-btn';
+            if (locked) {
+              if (val === truth) cls += ' correct';
+              else if (picked === val) cls += ' wrong';
+            } else if (picked === val) {
+              cls += ' selected';
+            }
+            return (
+              '<button type="button" class="' + cls + '"' + (locked ? ' disabled' : '') +
+              ' data-action="' + actionName + '" data-orig="' + origIdx + '" data-val="' + (val ? '1' : '0') + '"' +
+              (extraAttrs || '') + '>' + label + '</button>'
+            );
+          };
+
+          const prefix = singleStmt ? '' : '<span class="option-letter">' + (STMT_LETTERS[dispIdx] || (dispIdx + 1)) + '</span>';
+          return (
+            '<div class="' + rowCls + '">' +
+            '<div class="tf-stmt">' + prefix + '<span>' + renderTxt(options[origIdx]) + '</span></div>' +
+            '<div class="tf-btns">' + mkBtn(true, 'Đúng') + mkBtn(false, 'Sai') + '</div>' +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>'
+    );
   }
 
   // ==================== THEORY RENDERING ====================
@@ -413,13 +521,16 @@
       done: false,
       reviewing: false,
       hint: '',
-      items: questionsList.map((q) => ({
-        id: q.id,
-        order: questionType(q) === 2 ? [] : shuffle(q.o.map((_, idx) => idx)),
-        ans: questionType(q) === 2 ? '' : [],
-        ok: undefined,
-        flag: false,
-      })),
+      items: questionsList.map((q) => {
+        const t = questionType(q);
+        return {
+          id: q.id,
+          order: t === 2 ? [] : (t === 1 && q.o.length === 1 ? [0] : shuffle(q.o.map((_, idx) => idx))),
+          ans: t === 2 ? '' : (t === 1 ? {} : []),
+          ok: undefined,
+          flag: false,
+        };
+      }),
     };
     state.practiceTab = 'session';
     state.timerId = setInterval(() => {
@@ -439,7 +550,12 @@
   }
 
   function isItemFilled(item) {
-    return typeof item.ans === 'string' ? item.ans.trim().length > 0 : item.ans.length > 0;
+    const q = Q_BY_ID.get(item.id);
+    if (!q) return false;
+    const t = questionType(q);
+    if (t === 2) return String(item.ans || '').trim().length > 0;
+    if (t === 1) return item.ans && typeof item.ans === 'object' && Object.keys(item.ans).length === q.o.length;
+    return Array.isArray(item.ans) && item.ans.length > 0;
   }
 
   function sessionScore(sess) {
@@ -486,11 +602,16 @@
 
   function renderPracticeNav() {
     const manCount = Object.values(EX.manualData).reduce((s, a) => s + a.length, 0);
+    const manGroups = Object.keys(EX.manualData).length;
     const scCount = Object.values(EX.selfCheckBook).reduce((s, a) => s + a.length, 0);
+    const numCnt = EX.questions.filter((q) => questionType(q) === 2).length;
+    const sglCnt = EX.questions.filter((q) => questionType(q) === 0).length;
+    const tfCnt = EX.questions.filter((q) => questionType(q) === 1).length;
     const tabs = [
+      ['syllabus', 'Đề cương & Từng bài'],
       ['bank', 'Ngân hàng (' + EX.questions.length + ' câu)'],
       ['session', 'Phòng luyện tập' + (state.session ? ' (' + state.session.items.length + ')' : '')],
-      ['guides', 'Hướng dẫn giải (' + manCount + ' dạng)'],
+      ['guides', 'Hướng dẫn (' + manGroups + ' dạng · ' + manCount + ' bài mẫu)'],
       ['selfcheck', 'Tự kiểm tra (' + scCount + ' tình huống)'],
     ];
     return (
@@ -503,8 +624,84 @@
         )
         .join('') +
       '</div>' +
-      '<div class="practice-source-note">Nguồn dữ liệu: <code>int3209-kpdl-500</code> · 560 Chọn một · 160 Chọn nhiều · 280 Điền số · 50 Hướng dẫn · 65 Tình huống</div>' +
+      '<div class="practice-source-note">Chuẩn thi cuối kỳ (3 dạng): <strong>' + numCnt + '</strong> Điền số · <strong>' + sglCnt + '</strong> Chọn 1 đáp án · <strong>' + tfCnt + '</strong> Đúng / Sai</div>' +
       '</div>'
+    );
+  }
+
+  function renderPracticeSyllabus() {
+    const spec = EX.finalExamSpec || { title: '', dateNote: '', calcTopics: [], lessonGroups: [] };
+    const badIds = Object.entries(state.practiceLog).filter(([, v]) => v === false).map(([k]) => Number(k));
+
+    const bannerHtml =
+      '<div class="card syllabus-banner">' +
+      '<span class="badge badge-primary">Cấu trúc đề thi cuối kỳ chính thức</span>' +
+      '<h2>' + esc(spec.title) + '</h2>' +
+      '<p class="lesson-summary" style="margin-bottom:14px">' + esc(spec.dateNote) + '</p>' +
+      '<div class="action-left">' +
+      '<button type="button" class="btn btn-primary" data-action="start-final-mock">Thi thử chuẩn cuối kỳ (40 câu · 55đ)</button>' +
+      '<button type="button" class="btn" data-action="start-type-sample" data-type="2">Luyện 15 câu Điền số</button>' +
+      '<button type="button" class="btn" data-action="start-type-sample" data-type="0">Luyện 15 câu Chọn 1 đáp án</button>' +
+      '<button type="button" class="btn" data-action="start-type-sample" data-type="1">Luyện 15 câu Đúng / Sai</button>' +
+      (badIds.length ? '<button type="button" class="btn btn-danger-soft" data-action="start-wrong">Ôn câu sai (' + badIds.length + ')</button>' : '') +
+      '</div>' +
+      '</div>';
+
+    const calcCards = (spec.calcTopics || [])
+      .map((ct) => {
+        const qs = getCalcTopicQuestions(EX.questions, ct);
+        return (
+          '<article class="syllabus-item">' +
+          '<div class="syllabus-item-top">' +
+          '<span class="badge badge-primary">Chuyên đề ' + String(ct.id).padStart(2, '0') + '</span>' +
+          '<span class="badge">' + qs.length + ' câu điền số</span>' +
+          '</div>' +
+          '<div class="syllabus-item-title">' + esc(ct.title) + '</div>' +
+          '<div class="action-left">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="start-calc-topic" data-cid="' + ct.id + '"' + (qs.length ? '' : ' disabled') + '>Luyện điền số</button>' +
+          '<button type="button" class="btn btn-sm" data-action="open-guide-group" data-g="' + ct.manualGroup + '">Xem hướng dẫn</button>' +
+          '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    const groupCards = (spec.lessonGroups || [])
+      .map((grp) => {
+        const all = EX.questions.filter((q) => grp.lessons.includes(q.lesson));
+        const cNum = all.filter((q) => questionType(q) === 2).length;
+        const cSgl = all.filter((q) => questionType(q) === 0).length;
+        const cTf = all.filter((q) => questionType(q) === 1).length;
+        const weightCls = grp.id === 'grp-advanced' ? 'badge-warn' : 'badge-success';
+        return (
+          '<article class="syllabus-item">' +
+          '<div class="syllabus-item-top">' +
+          '<span class="badge badge-primary">' + esc(grp.badge) + '</span>' +
+          '<span class="badge ' + weightCls + '">' + esc(grp.weight) + '</span>' +
+          '</div>' +
+          '<div class="syllabus-item-title">' + esc(grp.title) + '</div>' +
+          '<div class="syllabus-item-meta">' + cNum + ' Điền số · ' + cSgl + ' Chọn 1 đáp án · ' + cTf + ' Đúng / Sai (tổng ' + all.length + ' câu)</div>' +
+          '<div class="action-left">' +
+          (cNum ? '<button type="button" class="btn btn-sm" data-action="start-group" data-gid="' + grp.id + '" data-type="2">Điền số (' + cNum + ')</button>' : '') +
+          (cSgl ? '<button type="button" class="btn btn-sm" data-action="start-group" data-gid="' + grp.id + '" data-type="0">Chọn 1 (' + cSgl + ')</button>' : '') +
+          (cTf ? '<button type="button" class="btn btn-sm" data-action="start-group" data-gid="' + grp.id + '" data-type="1">Đúng/Sai (' + cTf + ')</button>' : '') +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="start-group" data-gid="' + grp.id + '" data-type="-1">Luyện tất cả</button>' +
+          '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    return (
+      bannerHtml +
+      '<section class="card syllabus-section">' +
+      '<div class="syllabus-section-head"><h3>I. Bài tập tính toán — Điền kết quả (11 chuyên đề theo đề cương)</h3><span class="badge badge-primary">Điền số · 2 điểm/câu</span></div>' +
+      '<div class="syllabus-grid">' + calcCards + '</div>' +
+      '</section>' +
+      '<section class="card syllabus-section">' +
+      '<div class="syllabus-section-head"><h3>II. Bài tập theo từng bài — Trắc nghiệm 1 đáp án, Đúng / Sai &amp; Điền số</h3><span class="badge">DL / NLP / Recommendation ít câu hơn phần trên</span></div>' +
+      '<div class="syllabus-grid">' + groupCards + '</div>' +
+      '</section>'
     );
   }
 
@@ -540,15 +737,15 @@
       '<select class="form-control" data-filter="lesson">' + lessonOpts + '</select>' +
       '<select class="form-control" data-filter="topic">' + topicOpts + '</select>' +
       '<select class="form-control" data-filter="type">' +
-      '<option value="-1"' + (f.type === -1 ? ' selected' : '') + '>Tất cả dạng câu</option>' +
-      '<option value="0"' + (f.type === 0 ? ' selected' : '') + '>Chọn một (1 điểm)</option>' +
-      '<option value="1"' + (f.type === 1 ? ' selected' : '') + '>Chọn nhiều (1 điểm)</option>' +
-      '<option value="2"' + (f.type === 2 ? ' selected' : '') + '>Điền số (2 điểm)</option>' +
+      '<option value="-1"' + (f.type === -1 ? ' selected' : '') + '>Tất cả dạng câu (3 dạng chuẩn)</option>' +
+      '<option value="0"' + (f.type === 0 ? ' selected' : '') + '>Trắc nghiệm 1 đáp án (1 điểm)</option>' +
+      '<option value="1"' + (f.type === 1 ? ' selected' : '') + '>Đúng / Sai (1 điểm)</option>' +
+      '<option value="2"' + (f.type === 2 ? ' selected' : '') + '>Điền số — Tính toán (2 điểm)</option>' +
       '</select>' +
       '<select class="form-control" data-filter="level">' +
-      '<option value="all"' + (f.level === 'all' ? ' selected' : '') + '>Tất cả mức độ (#1–1000)</option>' +
+      '<option value="all"' + (f.level === 'all' ? ' selected' : '') + '>Tất cả mức độ</option>' +
       '<option value="basic"' + (f.level === 'basic' ? ' selected' : '') + '>Cơ bản (#1–600)</option>' +
-      '<option value="advanced"' + (f.level === 'advanced' ? ' selected' : '') + '>Nâng cao (#601–1000)</option>' +
+      '<option value="advanced"' + (f.level === 'advanced' ? ' selected' : '') + '>Nâng cao &amp; bổ sung (#601+)</option>' +
       '</select>' +
       '<select class="form-control" data-filter="status">' +
       '<option value="all"' + (f.status === 'all' ? ' selected' : '') + '>Mọi trạng thái</option>' +
@@ -563,7 +760,7 @@
       '<span class="badge badge-primary">Khớp ' + filtered.length + ' câu</span>' +
       '<button type="button" class="btn btn-primary btn-sm" data-action="start-filtered"' + (filtered.length ? '' : ' disabled') + '>Luyện bộ lọc này (' + filtered.length + ')</button>' +
       '<button type="button" class="btn btn-sm" data-action="start-random15"' + (filtered.length ? '' : ' disabled') + '>Ngẫu nhiên 15 câu</button>' +
-      '<button type="button" class="btn btn-sm" data-action="start-mock55">Thi thử 55 câu (70 điểm)</button>' +
+      '<button type="button" class="btn btn-sm" data-action="start-final-mock">Thi thử chuẩn cuối kỳ (40 câu · 55đ)</button>' +
       (badIds.length ? '<button type="button" class="btn btn-danger-soft btn-sm" data-action="start-wrong">Ôn câu sai (' + badIds.length + ')</button>' : '') +
       '</div>' +
       '<div class="action-right">' +
@@ -627,6 +824,26 @@
         '<div class="sol-line"><strong>Đáp án đúng:</strong> <code>' + esc(formatNumVi(q.a)) + '</code> (sai số cho phép ±0,0005)</div>' +
         (q.formula ? '<div class="sol-formula"><strong>Công thức / Quy tắc:</strong> ' + esc(q.formula) + '</div>' : '') +
         (steps ? '<ol class="sol-steps">' + steps + '</ol>' : (q.e ? '<p class="block-text">' + esc(q.e) + '</p>' : ''));
+    } else if (t === 1) {
+      const userMap = item.ans && typeof item.ans === 'object' ? item.ans : {};
+      const rightCnt = q.tf.filter((truth, idx) => userMap[idx] === truth).length;
+      const notes = item.order
+        .map((origIdx, dispIdx) => {
+          const truth = q.tf[origIdx];
+          const why = (q.why && q.why[origIdx]) ? q.why[origIdx] : '';
+          const lbl = q.o.length === 1 ? '' : (STMT_LETTERS[dispIdx] || (dispIdx + 1)) + ') ';
+          return (
+            '<li class="' + (truth ? 'why-right' : 'why-wrong') + '">' +
+            '<strong>' + lbl + (truth ? 'ĐÚNG' : 'SAI') + ':</strong> ' +
+            esc(q.o[origIdx]) + (why ? ' — <span class="why-note">' + esc(why) + '</span>' : '') +
+            '</li>'
+          );
+        })
+        .join('');
+      body =
+        '<div class="sol-line"><strong>Kết quả từng mệnh đề:</strong> Đúng ' + rightCnt + ' / ' + q.tf.length + '</div>' +
+        (q.idea ? '<div class="sol-idea"><strong>Cách suy luận:</strong> ' + esc(q.idea) + '</div>' : '') +
+        '<ul class="why-list">' + notes + '</ul>';
     } else {
       const rightLetters = item.order
         .map((origIdx, dispIdx) => (q.a.includes(origIdx) ? LETTERS[dispIdx] : null))
@@ -638,7 +855,7 @@
           const why = (q.why && q.why[origIdx]) ? q.why[origIdx] : '';
           return (
             '<li class="' + (isRight ? 'why-right' : 'why-wrong') + '">' +
-            '<strong>' + LETTERS[dispIdx] + '. ' + (isRight ? 'Cần chọn' : 'Không chọn') + ':</strong> ' +
+            '<strong>' + LETTERS[dispIdx] + '. ' + (isRight ? 'Đáp án đúng' : 'Loại') + ':</strong> ' +
             esc(q.o[origIdx]) + (why ? ' — <span class="why-note">' + esc(why) + '</span>' : '') +
             '</li>'
           );
@@ -662,9 +879,9 @@
 
     const byLesson = new Map();
     const byType = [
-      { name: 'Chọn một (1đ)', ok: 0, total: 0, pts: 0, max: 0 },
-      { name: 'Chọn nhiều (1đ)', ok: 0, total: 0, pts: 0, max: 0 },
-      { name: 'Điền số (2đ)', ok: 0, total: 0, pts: 0, max: 0 },
+      { name: 'Trắc nghiệm 1 đáp án (1đ)', ok: 0, total: 0, pts: 0, max: 0 },
+      { name: 'Đúng / Sai (1đ)', ok: 0, total: 0, pts: 0, max: 0 },
+      { name: 'Điền số — Tính toán (2đ)', ok: 0, total: 0, pts: 0, max: 0 },
     ];
     sess.items.forEach((it) => {
       const q = Q_BY_ID.get(it.id);
@@ -699,8 +916,8 @@
       '<div class="action-left">' +
       '<button type="button" class="btn btn-primary" data-action="session-review">Xem lại từng câu</button>' +
       (wrongCount > 0 ? '<button type="button" class="btn btn-danger-soft" data-action="session-retry-wrong">Ôn ' + wrongCount + ' câu sai</button>' : '') +
-      '<button type="button" class="btn" data-action="start-mock55">Đề thi thử 55 câu mới</button>' +
-      '<button type="button" class="btn" data-action="practice-tab" data-tab="bank">Về ngân hàng</button>' +
+      '<button type="button" class="btn" data-action="start-final-mock">Đề thi thử cuối kỳ mới (40 câu)</button>' +
+      '<button type="button" class="btn" data-action="practice-tab" data-tab="syllabus">Về đề cương</button>' +
       '</div>' +
       '</div>' +
       '<div class="summary-grid">' +
@@ -716,11 +933,11 @@
       return (
         '<div class="card empty-session">' +
         '<h2>Phòng luyện tập bài tập KPDL</h2>' +
-        '<p class="lesson-summary">Chọn nhanh một chế độ bên dưới hoặc lọc câu theo bài/chủ đề ở tab <strong>Ngân hàng (1.000 câu)</strong>.</p>' +
+        '<p class="lesson-summary">Chọn nhanh đề thi thử chuẩn cuối kỳ hoặc luyện theo từng chuyên đề ở tab <strong>Đề cương &amp; Từng bài</strong>.</p>' +
         '<div class="action-left">' +
-        '<button type="button" class="btn btn-primary" data-action="start-mock55">Thi thử 55 câu (70 điểm)</button>' +
-        '<button type="button" class="btn" data-action="start-random15">Ngẫu nhiên 15 câu</button>' +
-        '<button type="button" class="btn" data-action="practice-tab" data-tab="bank">Mở ngân hàng 1.000 câu</button>' +
+        '<button type="button" class="btn btn-primary" data-action="start-final-mock">Thi thử chuẩn cuối kỳ (40 câu · 55đ)</button>' +
+        '<button type="button" class="btn" data-action="practice-tab" data-tab="syllabus">Mở đề cương &amp; bài từng bài</button>' +
+        '<button type="button" class="btn" data-action="practice-tab" data-tab="bank">Mở ngân hàng (' + EX.questions.length + ' câu)</button>' +
         '</div>' +
         '</div>'
       );
@@ -748,10 +965,13 @@
         '<label class="numeric-label" for="numeric-ans">Nhập đáp án số (dùng dấu phẩy hoặc chấm, VD: <code>7,4</code> hoặc <code>7.4</code>):</label>' +
         '<input id="numeric-ans" class="form-control numeric-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Nhập số..." value="' + esc(item.ans) + '"' + (locked ? ' disabled' : '') + '>' +
         '</div>';
+    } else if (t === 1) {
+      const hintTf = q.o.length > 1
+        ? '<div class="multi-hint">Chọn <strong>Đúng</strong> hoặc <strong>Sai</strong> cho cả ' + q.o.length + ' mệnh đề bên dưới rồi bấm <strong>Kiểm tra</strong>.</div>'
+        : '<div class="multi-hint">Chọn <strong>Đúng</strong> hoặc <strong>Sai</strong> cho nhận định bên dưới rồi bấm <strong>Kiểm tra</strong>.</div>';
+      inputHtml = hintTf + renderTfList(q.o, q.tf, item.order, item.ans, locked, 'pick-tf', '', false);
     } else {
-      const hintMulti = t === 1 ? '<div class="multi-hint">Chọn TẤT CẢ các đáp án phù hợp rồi bấm <strong>Kiểm tra</strong>.</div>' : '';
       inputHtml =
-        hintMulti +
         '<div class="options-grid">' +
         item.order
           .map((origIdx, dispIdx) => {
@@ -904,11 +1124,12 @@
         '</div>';
     }
 
+    const totalGuides = Object.values(EX.manualData).reduce((s, a) => s + a.length, 0);
     return (
       '<div class="study-layout">' +
       '<aside class="sidebar">' +
-      '<div class="sidebar-head"><h2>50 Dạng bài tập</h2><span class="badge">9 nhóm</span></div>' +
-      '<input id="guide-search" class="sidebar-search" type="search" placeholder="Tìm dạng bài (Gini, IQR, Bayes...)" value="' + esc(state.guideQuery) + '">' +
+      '<div class="sidebar-head"><h2>' + totalGuides + ' Bài mẫu</h2><span class="badge">' + groups.length + ' chuyên đề</span></div>' +
+      '<input id="guide-search" class="sidebar-search" type="search" placeholder="Tìm dạng bài (Gini, TF-IDF, Apriori...)" value="' + esc(state.guideQuery) + '">' +
       '<div class="lesson-list">' + (sideHtml || '<div class="empty-msg">Không tìm thấy dạng bài phù hợp.</div>') + '</div>' +
       '</aside>' +
       '<div class="content-panel">' + detailHtml + '</div>' +
@@ -954,25 +1175,33 @@
           '</div>'
         : '';
 
-      const isMulti = u.key.length > 1;
-      const isCorrect = state.scChecked && state.scDraft.length === u.key.length && u.key.every((k) => state.scDraft.includes(k));
-      const optsHtml = state.scOrder
-        .map((origIdx, dispIdx) => {
-          const picked = state.scDraft.includes(origIdx);
-          const isRight = u.key.includes(origIdx);
-          let cls = 'option-btn';
-          if (state.scChecked) {
-            if (isRight) cls += ' correct';
-            else if (picked) cls += ' wrong';
-          } else if (picked) cls += ' selected';
-          return (
-            '<button type="button" class="' + cls + '"' + (state.scChecked ? ' disabled' : '') + ' data-action="sc-pick" data-orig="' + origIdx + '">' +
-            '<span class="option-letter">' + LETTERS[dispIdx] + '</span>' +
-            '<span>' + esc(u.options[origIdx]) + '</span>' +
-            '</button>'
-          );
-        })
-        .join('');
+      const isTf = Array.isArray(u.tf);
+      const isCorrect = state.scChecked && (isTf
+        ? u.tf.every((truth, idx) => state.scTfDraft[idx] === truth)
+        : (state.scDraft.length === u.key.length && u.key.every((k) => state.scDraft.includes(k))));
+      const canCheckSc = isTf ? Object.keys(state.scTfDraft).length === u.options.length : state.scDraft.length > 0;
+
+      const optsHtml = isTf
+        ? renderTfList(u.options, u.tf, state.scOrder, state.scTfDraft, state.scChecked, 'sc-pick-tf', '', false)
+        : '<div class="options-grid">' +
+          state.scOrder
+            .map((origIdx, dispIdx) => {
+              const picked = state.scDraft.includes(origIdx);
+              const isRight = u.key.includes(origIdx);
+              let cls = 'option-btn';
+              if (state.scChecked) {
+                if (isRight) cls += ' correct';
+                else if (picked) cls += ' wrong';
+              } else if (picked) cls += ' selected';
+              return (
+                '<button type="button" class="' + cls + '"' + (state.scChecked ? ' disabled' : '') + ' data-action="sc-pick" data-orig="' + origIdx + '">' +
+                '<span class="option-letter">' + LETTERS[dispIdx] + '</span>' +
+                '<span>' + esc(u.options[origIdx]) + '</span>' +
+                '</button>'
+              );
+            })
+            .join('') +
+          '</div>';
 
       const scExplain = state.scChecked
         ? '<div class="solution-box ' + (isCorrect ? 'verdict-ok' : 'verdict-bad') + '">' +
@@ -980,8 +1209,9 @@
           '<ul class="why-list">' +
           state.scOrder
             .map((origIdx, dispIdx) => {
-              const isRight = u.key.includes(origIdx);
-              return '<li class="' + (isRight ? 'why-right' : 'why-wrong') + '"><strong>' + LETTERS[dispIdx] + '. ' + (isRight ? 'Đúng' : 'Loại') + ':</strong> ' + esc(u.why[origIdx] || '') + '</li>';
+              const isRight = isTf ? u.tf[origIdx] : u.key.includes(origIdx);
+              const lbl = isTf ? (STMT_LETTERS[dispIdx] + ') ' + (isRight ? 'ĐÚNG' : 'SAI')) : (LETTERS[dispIdx] + '. ' + (isRight ? 'Đúng' : 'Loại'));
+              return '<li class="' + (isRight ? 'why-right' : 'why-wrong') + '"><strong>' + lbl + ':</strong> ' + esc(u.why[origIdx] || '') + '</li>';
             })
             .join('') +
           '</ul></div>'
@@ -999,13 +1229,13 @@
         (u.change ? '<div class="block tip-box"><div class="tip-title">Nếu đổi dữ kiện thì sao?</div><p class="block-text">' + esc(u.change) + '</p></div>' : '') +
         '</div>' +
         '<div class="card">' +
-        '<div class="q-head"><strong>Câu hỏi tự kiểm tra</strong><span class="badge badge-primary">' + (isMulti ? 'Chọn nhiều đáp án' : 'Chọn một đáp án') + '</span></div>' +
+        '<div class="q-head"><strong>Câu hỏi tự kiểm tra</strong><span class="badge badge-primary">' + (isTf ? 'Đúng / Sai' : 'Trắc nghiệm 1 đáp án') + '</span></div>' +
         '<h3 class="q-prompt">' + highlightNeg(u.ask) + '</h3>' +
-        '<div class="options-grid">' + optsHtml + '</div>' +
+        optsHtml +
         scExplain +
         '<div class="q-footer">' +
         '<div class="action-left">' +
-        (!state.scChecked ? '<button type="button" class="btn btn-primary" data-action="sc-check"' + (state.scDraft.length ? '' : ' disabled') + '>Kiểm tra</button>' : '<button type="button" class="btn" data-action="sc-retry">Làm lại</button>') +
+        (!state.scChecked ? '<button type="button" class="btn btn-primary" data-action="sc-check"' + (canCheckSc ? '' : ' disabled') + '>Kiểm tra</button>' : '<button type="button" class="btn" data-action="sc-retry">Làm lại</button>') +
         '</div>' +
         '<div class="action-left">' +
         '<button type="button" class="btn btn-sm" data-action="sc-step" data-dir="-1">← Tình huống trước</button>' +
@@ -1028,10 +1258,11 @@
 
   function renderPracticeView() {
     let body = '';
-    if (state.practiceTab === 'session') body = renderPracticeSession();
+    if (state.practiceTab === 'bank') body = renderPracticeBank();
+    else if (state.practiceTab === 'session') body = renderPracticeSession();
     else if (state.practiceTab === 'guides') body = renderPracticeGuides();
     else if (state.practiceTab === 'selfcheck') body = renderPracticeSelfCheck();
-    else body = renderPracticeBank();
+    else body = renderPracticeSyllabus();
     return renderPracticeNav() + body;
   }
 
@@ -1148,15 +1379,13 @@
       .map((q, idx) => {
         const val = ansMap[idx];
         const verdict = submitted ? gradeQuizQuestion(q, val) : null;
-        const typeLabel = q.type === 'numeric' ? 'Điền số' : q.type === 'multi' ? 'Chọn nhiều' : q.type === 'essay' ? 'Tự luận ngắn' : 'Chọn một';
+        const typeLabel = q.type === 'numeric' ? 'Điền số' : q.type === 'tf' ? 'Đúng / Sai' : 'Trắc nghiệm 1 đáp án';
         const statusBadge = submitted
-          ? (q.type === 'essay'
-              ? '<span class="badge badge-warn">Tự đối chiếu</span>'
-              : verdict
-                ? '<span class="badge badge-success">Đúng (+' + q.pts + 'đ)</span>'
-                : '<span class="badge badge-danger">Sai (0đ)</span>')
+          ? (verdict
+              ? '<span class="badge badge-success">Đúng (+' + q.pts + 'đ)</span>'
+              : '<span class="badge badge-danger">Sai (0đ)</span>')
           : '';
-        const cardCls = submitted && q.type !== 'essay' ? (verdict ? ' quiz-ok' : ' quiz-bad') : '';
+        const cardCls = submitted ? (verdict ? ' quiz-ok' : ' quiz-bad') : '';
 
         let bodyHtml = '';
         if (q.type === 'numeric') {
@@ -1166,9 +1395,8 @@
             '<input class="form-control numeric-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Nhập đáp án số..." data-quiz-input="' + idx + '" value="' + esc(val || '') + '"' + (submitted ? ' disabled' : '') + '>' +
             (marginNote ? '<span class="numeric-label">' + marginNote + '</span>' : '') +
             '</div>';
-        } else if (q.type === 'essay') {
-          bodyHtml =
-            '<textarea class="form-control quiz-textarea" rows="3" placeholder="Nhập câu trả lời của bạn..." data-quiz-input="' + idx + '"' + (submitted ? ' disabled' : '') + '>' + esc(val || '') + '</textarea>';
+        } else if (q.type === 'tf') {
+          bodyHtml = renderTfList(q.options, q.tf, null, val, submitted, 'quiz-pick-tf', ' data-q="' + idx + '"', true);
         } else {
           const picked = Array.isArray(val) ? val : [];
           bodyHtml =
@@ -1184,10 +1412,9 @@
                 } else if (isPicked) {
                   cls += ' selected';
                 }
-                const marker = q.type === 'multi' ? (isPicked ? '✓' : '') : String(optIdx + 1);
                 return (
                   '<button type="button" class="' + cls + '"' + (submitted ? ' disabled' : '') + ' data-action="quiz-pick" data-q="' + idx + '" data-opt="' + optIdx + '">' +
-                  '<span class="option-letter' + (q.type === 'multi' ? ' option-check' : '') + '">' + marker + '</span>' +
+                  '<span class="option-letter">' + (LETTERS[optIdx] || (optIdx + 1)) + '</span>' +
                   '<span>' + fmt(opt) + '</span>' +
                   '</button>'
                 );
@@ -1198,12 +1425,17 @@
 
         let solHtml = '';
         if (submitted) {
-          const solCls = q.type === 'essay' ? '' : (verdict ? ' verdict-ok' : ' verdict-bad');
+          const solCls = verdict ? ' verdict-ok' : ' verdict-bad';
           let ansLine = '';
           if (q.type === 'numeric') {
             ansLine = '<div class="sol-line"><strong>Đáp án chuẩn:</strong> <code>' + q.answer + '</code>' + (q.margin ? ' (±' + q.margin + ')' : '') + '</div>';
-          } else if (q.type === 'essay') {
-            ansLine = '<div class="sol-line"><strong>Đáp án tham khảo:</strong> ' + fmt(q.sampleAnswer || '') + '</div>';
+          } else if (q.type === 'tf') {
+            const uMap = val && typeof val === 'object' ? val : {};
+            const okCnt = q.tf.filter((truth, i) => uMap[i] === truth).length;
+            const summary = q.tf.length === 1
+              ? (q.tf[0] ? 'Đúng' : 'Sai')
+              : 'Đúng ' + okCnt + '/' + q.tf.length + ' mệnh đề (' + q.tf.map((truth, i) => (STMT_LETTERS[i] || (i + 1)) + ': ' + (truth ? 'Đúng' : 'Sai')).join(', ') + ')';
+            ansLine = '<div class="sol-line"><strong>Đáp án chuẩn:</strong> ' + summary + '</div>';
           } else {
             const labels = q.answer.map((aIdx) => esc(q.options[aIdx])).join(' · ');
             ansLine = '<div class="sol-line"><strong>Đáp án đúng:</strong> ' + labels + '</div>';
@@ -1278,6 +1510,7 @@
     state.scFigIdx = 0;
     state.scOrder = shuffle([0, 1, 2, 3]);
     state.scDraft = [];
+    state.scTfDraft = {};
     state.scChecked = false;
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1370,12 +1603,18 @@
     if (!sess) return;
     const it = sess.items[sess.pos];
     if (!it || it.ok !== undefined) return;
+    const q = Q_BY_ID.get(it.id);
+    const t = q ? questionType(q) : 0;
     if (!isItemFilled(it)) {
-      sess.hint = typeof it.ans === 'string' ? 'Nhập một số (VD: 7,4) trước khi kiểm tra.' : 'Hãy chọn đáp án trước khi kiểm tra.';
+      sess.hint = t === 2
+        ? 'Nhập một số (VD: 7,4) trước khi kiểm tra.'
+        : t === 1
+          ? 'Hãy chọn Đúng hoặc Sai cho tất cả các mệnh đề trước khi kiểm tra.'
+          : 'Hãy chọn 1 đáp án trước khi kiểm tra.';
       render();
       return;
     }
-    if (typeof it.ans === 'string' && !Number.isFinite(parseNumericAnswer(it.ans))) {
+    if (t === 2 && !Number.isFinite(parseNumericAnswer(it.ans))) {
       sess.hint = 'Giá trị không hợp lệ. Chỉ nhập số (VD: 0,625 hoặc -2.5), không nhập phân số hay %.';
       render();
       return;
@@ -1417,9 +1656,33 @@
     } else if (act === 'start-random15') {
       const qs = shuffle(getFilteredQuestions()).slice(0, 15);
       startSession(qs, 'Luyện ngẫu nhiên ' + qs.length + ' câu', false, 0);
-    } else if (act === 'start-mock55') {
-      const qs = buildMockExam(EX.questions);
-      startSession(qs, 'Thi thử tổng hợp 55 câu (70 điểm)', true, 0);
+    } else if (act === 'start-final-mock') {
+      const qs = buildFinalMockExam(EX.questions, EX.finalExamSpec);
+      startSession(qs, 'Thi thử chuẩn cuối kỳ (40 câu · 55 điểm)', true, 0);
+    } else if (act === 'start-type-sample') {
+      const tCode = Number(btn.dataset.type);
+      const qs = shuffle(EX.questions.filter((q) => questionType(q) === tCode)).slice(0, 15);
+      startSession(qs, 'Luyện 15 câu · ' + Q_TYPES[tCode], false, 0);
+    } else if (act === 'start-calc-topic') {
+      const cid = Number(btn.dataset.cid);
+      const ct = (EX.finalExamSpec.calcTopics || []).find((x) => x.id === cid);
+      if (!ct) return;
+      const qs = getCalcTopicQuestions(EX.questions, ct);
+      startSession(qs, 'Tính toán CĐ ' + cid + ' · ' + ct.title, false, 0);
+    } else if (act === 'open-guide-group') {
+      state.guideGroup = Number(btn.dataset.g);
+      state.guideIndex = 0;
+      state.practiceTab = 'guides';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (act === 'start-group') {
+      const gid = btn.dataset.gid;
+      const tCode = Number(btn.dataset.type);
+      const grp = (EX.finalExamSpec.lessonGroups || []).find((g) => g.id === gid);
+      if (!grp) return;
+      const qs = EX.questions.filter((q) => grp.lessons.includes(q.lesson) && (tCode < 0 || questionType(q) === tCode));
+      const label = grp.title + (tCode >= 0 ? ' · ' + Q_TYPES[tCode] : '');
+      startSession(qs, label, false, 0);
     } else if (act === 'start-wrong') {
       const qs = EX.questions.filter((q) => state.practiceLog[q.id] === false);
       startSession(qs, 'Ôn ' + qs.length + ' câu làm sai', false, 0);
@@ -1429,11 +1692,15 @@
     } else if (act === 'pick-opt' && state.session) {
       const it = state.session.items[state.session.pos];
       if (!it || it.ok !== undefined) return;
-      const q = Q_BY_ID.get(it.id);
-      const orig = Number(btn.dataset.orig);
       state.session.hint = '';
-      if (questionType(q) === 0) it.ans = [orig];
-      else it.ans = it.ans.includes(orig) ? it.ans.filter((x) => x !== orig) : it.ans.concat([orig]);
+      it.ans = [Number(btn.dataset.orig)];
+      render();
+    } else if (act === 'pick-tf' && state.session) {
+      const it = state.session.items[state.session.pos];
+      if (!it || it.ok !== undefined) return;
+      state.session.hint = '';
+      if (!it.ans || typeof it.ans !== 'object') it.ans = {};
+      it.ans[Number(btn.dataset.orig)] = btn.dataset.val === '1';
       render();
     } else if (act === 'session-check') {
       handleSessionCheck();
@@ -1482,6 +1749,7 @@
       state.scFigIdx = 0;
       state.scOrder = shuffle([0, 1, 2, 3]);
       state.scDraft = [];
+      state.scTfDraft = {};
       state.scChecked = false;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1489,18 +1757,20 @@
       state.scFigIdx = Number(btn.dataset.fi);
       render();
     } else if (act === 'sc-pick' && !state.scChecked) {
-      const list = EX.selfCheckBook[String(state.scGroup)] || [];
-      const u = list[state.scIndex];
-      if (!u) return;
-      const orig = Number(btn.dataset.orig);
-      if (u.key.length === 1) state.scDraft = [orig];
-      else state.scDraft = state.scDraft.includes(orig) ? state.scDraft.filter((x) => x !== orig) : state.scDraft.concat([orig]);
+      state.scDraft = [Number(btn.dataset.orig)];
+      render();
+    } else if (act === 'sc-pick-tf' && !state.scChecked) {
+      state.scTfDraft[Number(btn.dataset.orig)] = btn.dataset.val === '1';
       render();
     } else if (act === 'sc-check') {
       const list = EX.selfCheckBook[String(state.scGroup)] || [];
       const u = list[state.scIndex];
-      if (!u || !state.scDraft.length) return;
-      const ok = state.scDraft.length === u.key.length && u.key.every((k) => state.scDraft.includes(k));
+      if (!u) return;
+      const isTf = Array.isArray(u.tf);
+      if (isTf ? Object.keys(state.scTfDraft).length < u.options.length : !state.scDraft.length) return;
+      const ok = isTf
+        ? u.tf.every((truth, idx) => state.scTfDraft[idx] === truth)
+        : (state.scDraft.length === u.key.length && u.key.every((k) => state.scDraft.includes(k)));
       state.scChecked = true;
       state.selfCheckLog[state.scGroup + '.' + (state.scIndex + 1)] = ok ? 'pass' : 'fail';
       saveStore(STORAGE_SELFCHECK, state.selfCheckLog);
@@ -1508,6 +1778,7 @@
     } else if (act === 'sc-retry') {
       state.scOrder = shuffle([0, 1, 2, 3]);
       state.scDraft = [];
+      state.scTfDraft = {};
       state.scChecked = false;
       render();
     } else if (act === 'sc-step') {
@@ -1523,19 +1794,17 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (act === 'quiz-pick' && state.selectedQuizId) {
       if (state.quizSubmitted[state.selectedQuizId]) return;
-      const quiz = QUIZZES.find((qz) => qz.id === state.selectedQuizId);
-      if (!quiz) return;
       const qIdx = Number(btn.dataset.q);
       const optIdx = Number(btn.dataset.opt);
-      const q = quiz.questions[qIdx];
-      if (!q) return;
-      const map = getQuizAnsMap(quiz.id);
-      if (q.type === 'single') {
-        map[qIdx] = [optIdx];
-      } else {
-        const cur = Array.isArray(map[qIdx]) ? map[qIdx] : [];
-        map[qIdx] = cur.includes(optIdx) ? cur.filter((x) => x !== optIdx) : cur.concat([optIdx]);
-      }
+      getQuizAnsMap(state.selectedQuizId)[qIdx] = [optIdx];
+      render();
+    } else if (act === 'quiz-pick-tf' && state.selectedQuizId) {
+      if (state.quizSubmitted[state.selectedQuizId]) return;
+      const qIdx = Number(btn.dataset.q);
+      const origIdx = Number(btn.dataset.orig);
+      const map = getQuizAnsMap(state.selectedQuizId);
+      if (!map[qIdx] || typeof map[qIdx] !== 'object') map[qIdx] = {};
+      map[qIdx][origIdx] = btn.dataset.val === '1';
       render();
     } else if (act === 'quiz-submit' || act === 'quiz-reveal') {
       const quiz = QUIZZES.find((qz) => qz.id === state.selectedQuizId);

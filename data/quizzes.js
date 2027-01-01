@@ -60,7 +60,7 @@ window.KPDL_QUIZZES = [
         explanation: '$\\text{IQR} = Q_3 - Q_1 = 35 - 20.5 = 14.5$.'
       },
       {
-        num: 7, pts: 1, type: 'multi', prompt: 'Ngoại lai?',
+        num: 7, pts: 1, type: 'single', prompt: 'Giá trị nào sau đây là ngoại lai (theo quy tắc $1.5 \\times \\text{IQR}$)?',
         options: ['13', '15', '52', '70'],
         answer: [3],
         explanation: 'Ngưỡng hợp lệ $[Q_1 - 1.5\\,\\text{IQR},\\; Q_3 + 1.5\\,\\text{IQR}] = [-1.25,\\; 56.75]$. Duy nhất **$70 > 56.75$** là ngoại lai.'
@@ -123,14 +123,26 @@ window.KPDL_QUIZZES = [
         explanation: 'Hạng $X$: $[5, 8, 4, 3, 6, 2, 7, 1]$; hạng $Y$: $[4, 7, 6, 1, 5, 3, 8, 2]$. Tổng bình phương hiệu hạng $\\sum d_i^2 = 1 + 1 + 4 + 4 + 1 + 1 + 1 + 1 = 14 \\Rightarrow r_s = 1 - \\frac{6 \\times 14}{8(64-1)} = 1 - \\frac{84}{504} = \\frac{5}{6} \\approx 0.833$.'
       },
       {
-        num: 3, pts: 1, type: 'essay', prompt: 'Nhận xét 1 câu về sự tương quan của hai biến X và Y?',
-        sampleAnswer: 'X và Y có mối tương quan thuận (dương) mạnh.',
-        explanation: 'Cả hệ số Pearson ($r = 0.703 > 0$) và Spearman ($r_s = 0.833 > 0$) đều dương và khá gần $1$, cho thấy khi $X$ tăng thì $Y$ nhìn chung cũng tăng theo.'
+        num: 3, pts: 1, type: 'single', prompt: 'Nhận xét nào đúng nhất về sự tương quan của hai biến X và Y?',
+        options: [
+          'X và Y có mối tương quan thuận (dương) mạnh.',
+          'X và Y có mối tương quan nghịch (âm) mạnh.',
+          'X và Y hoàn toàn độc lập, không có mối tương quan.',
+          'X chắc chắn là nguyên nhân trực tiếp gây ra Y.'
+        ],
+        answer: [0],
+        explanation: 'Cả hệ số Pearson ($r = 0.703 > 0$) và Spearman ($r_s = 0.833 > 0$) đều dương và khá gần $1$, cho thấy khi $X$ tăng thì $Y$ nhìn chung cũng tăng theo (nhưng không suy ra nhân quả).'
       },
       {
-        num: 4, pts: 1, type: 'essay', prompt: 'Giải thích 1 câu việc giá trị Spearman thấp hơn hoặc cao hơn Pearson như bạn tính ra có ý nghĩa gì?',
-        sampleAnswer: 'Giá trị Spearman (0.833) cao hơn Pearson (0.703) cho thấy mối quan hệ giữa X và Y có tính đơn điệu mạnh hơn tính tuyến tính — thứ hạng của X và Y khá đồng nhất nhưng các điểm dữ liệu chưa nằm sát trên một đường thẳng (chịu ảnh hưởng của vài điểm lệch như (83, 70) và (85, 92)).',
-        explanation: 'Pearson đo độ bám sát đường thẳng (nhạy với độ lệch từng điểm), còn Spearman chỉ xét thứ tự tăng/giảm (đơn điệu).'
+        num: 4, pts: 1, type: 'single', prompt: 'Việc giá trị Spearman ($0.833$) cao hơn Pearson ($0.703$) có ý nghĩa gì?',
+        options: [
+          'Mối quan hệ giữa X và Y có tính đơn điệu mạnh hơn tính tuyến tính (thứ hạng khá đồng nhất nhưng các điểm chưa bám sát một đường thẳng).',
+          'Mối quan hệ giữa X và Y là tuyến tính hoàn hảo nhưng không đơn điệu.',
+          'Kết quả chắc chắn bị tính sai vì hệ số Spearman luôn nhỏ hơn hoặc bằng Pearson.',
+          'Hai biến X và Y có tương quan âm ở các giá trị lớn.'
+        ],
+        answer: [0],
+        explanation: 'Pearson đo độ bám sát đường thẳng (nhạy với độ lệch từng điểm như `(83, 70)` và `(85, 92)`), còn Spearman chỉ xét thứ tự tăng/giảm (đơn điệu).'
       }
     ]
   },
@@ -225,9 +237,9 @@ window.KPDL_QUIZZES = [
         explanation: 'Trên dàn tập mục của $7$ mục $A..G$, tổng số tập 3-item là $\\binom{7}{3} = 35$. Chỉ có đúng $3$ tập có đủ ba tập con 2-item thuộc $F^{(2)}$ là `ABD, ADE, DFG` $\\Rightarrow$ **$35 - 3 = 32$** tập 3-item bị cắt tỉa bởi nguyên lý Apriori. *(Ghi chú: nếu chỉ đếm riêng bước `HasInfrequentSubset` sau khi ghép $F^{(2)} \\bowtie F^{(2)}$ ra 6 ứng viên thì loại $3$ tập `ABE, DEF, DEG`).*'
       },
       {
-        num: 4, pts: 1, type: 'multi', prompt: 'Xây dựng cây FPTree và chiếu theo B. Trên cây kết quả có những node nào?',
-        options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
-        answer: [0, 3],
+        num: 4, pts: 1, type: 'single', prompt: 'Xây dựng cây FP-Tree và chiếu theo B. Trên cây điều kiện kết quả có những node nào?',
+        options: ['Chỉ gồm A và D', 'Gồm A, D và E', 'Gồm A, C và D', 'Gồm A, B, D và E'],
+        answer: [0],
         explanation: 'Sắp giảm dần theo support: `D(6), A(5), E(5), B(4), C(4), F(4), G(4)`. Các giao dịch chứa `B` (`T2, T3, T4, T5`) có các đường tiền tố trước `B` là `DAE(1), DA(1), DAE(1), DAE(1)` $\\Rightarrow$ tổng đếm trên cây chiếu chọn $T_B$: `D(4), A(4), E(3)`. Loại `E(3) < 4`, cây kết quả còn đúng 2 node: **`A` và `D`**.'
       }
     ]
@@ -282,8 +294,8 @@ window.KPDL_QUIZZES = [
         explanation: '$A \\cdot B = -6 - 2 + 3 + 20 - 8 = 7$; $\\|A\\| = \\sqrt{34}$; $\\|B\\| = \\sqrt{55} \\Rightarrow d_{\\cos} = 1 - \\frac{7}{\\sqrt{34 \\times 55}} = 1 - \\frac{7}{\\sqrt{1870}} \\approx 0.838$.'
       },
       {
-        num: 7, pts: 2, type: 'multi',
-        prompt: 'Chọn các phát biểu chính xác hoàn toàn:',
+        num: 7, pts: 2, type: 'tf',
+        prompt: 'Xác định tính Đúng / Sai của từng phát biểu sau về độ tương đồng và khoảng cách Cosine:',
         options: [
           'Giá trị của khoảng cách cosine, nếu tính được, luôn nằm trong khoảng [0,2]',
           'Khoảng cách cosine = 2 nghĩa là hai vector ngược hướng',
@@ -293,12 +305,12 @@ window.KPDL_QUIZZES = [
           'Khoảng cách cosine = 1 nghĩa là hai vector vuông góc nhau',
           'Nếu các vector chỉ có thành phần không âm (ví dụ TF-IDF, dữ liệu đếm) thì khoảng cách cosine luôn có thể tính được theo công thức, và nằm trong khoảng [0,1]'
         ],
-        answer: [0, 1, 4, 5],
+        tf: [true, true, false, false, true, true, false],
         explanation: 'Độ tương đồng $\\text{sim}_{\\cos} \\in [-1, 1] \\Rightarrow d_{\\cos} = 1 - \\text{sim}_{\\cos} \\in [0, 2]$ ($=2$ khi ngược hướng, $=1$ khi vuông góc). Hai câu nói *"luôn có thể tính được"* đều **SAI** vì vector không $\\mathbf{0}$ làm mẫu số bằng $0$!'
       },
       {
-        num: 8, pts: 2, type: 'multi',
-        prompt: 'Chọn các phát biểu chính xác hoàn toàn về khoảng cách Kullback–Leibler (KL divergence):',
+        num: 8, pts: 2, type: 'tf',
+        prompt: 'Xác định tính Đúng / Sai của từng phát biểu sau về khoảng cách Kullback–Leibler (KL divergence):',
         options: [
           'Nếu tồn tại một giá trị i sao cho P(i) > 0 và Q(i) = 0 thì KL(P || Q) bằng vô cùng.',
           'Nếu KL Divergence giữa P và Q bằng 0 thì P và Q là hai phân phối giống hệt nhau.',
@@ -308,7 +320,7 @@ window.KPDL_QUIZZES = [
           'KL Divergence luôn không âm, nhưng không nhất thiết đối xứng.',
           'KL Divergence thỏa mãn bất đẳng thức tam giác vì nó luôn không âm.'
         ],
-        answer: [0, 1, 3, 5],
+        tf: [true, true, false, true, false, true, false],
         explanation: '$D_{\\text{KL}}(P \\parallel Q) = \\sum P(i)\\log\\frac{P(i)}{Q(i)} \\ge 0$ (bằng $0 \\Leftrightarrow P \\equiv Q$), dùng **$Q$ để xấp xỉ phân phối gốc $P$**, không đối xứng và không thỏa bất đẳng thức tam giác.'
       },
       {
@@ -348,12 +360,12 @@ window.KPDL_QUIZZES = [
     lessonTitle: 'Bài 5 · Phân cụm dữ liệu',
     title: 'Quiz 8: Phân cụm (2)',
     points: 10,
-    instructions: 'Đề lý thuyết tổng hợp 11 phát biểu về **DBSCAN, K-means và Phân cụm phân cấp** (chọn tất cả phát biểu đúng hoàn toàn).',
+    instructions: 'Đề lý thuyết tổng hợp 11 phát biểu về **DBSCAN, K-means và Phân cụm phân cấp** (xác định **Đúng / Sai** cho từng phát biểu theo định dạng thi cuối kỳ).',
     contextBlocks: [],
     questions: [
       {
-        num: 1, pts: 10, type: 'multi',
-        prompt: 'Chọn các phát biểu đúng hoàn toàn:',
+        num: 1, pts: 10, type: 'tf',
+        prompt: 'Xác định tính Đúng / Sai của từng phát biểu sau:',
         options: [
           'Trong DBScan, các điểm biên (border point) có thể nằm trong lân cận của core point thuộc hai cụm khác nhau.',
           'Tăng MinPts nhưng giữ nguyên ε thì số core points có thể tăng',
@@ -367,7 +379,7 @@ window.KPDL_QUIZZES = [
           'DBScan: Nếu tăng ε và giữ nguyên MinPts, một điểm đang là noise có thể trở thành core point mà không cần thay đổi dữ liệu.',
           'Với ε và MinPts cố định, thay đổi thứ tự duyệt các điểm có thể làm thay đổi số lượng cụm mà DBSCAN tìm được.'
         ],
-        answer: [0, 2, 5, 6, 9],
+        tf: [true, false, true, false, false, true, true, false, false, true, false],
         explanation: '5 phát biểu ĐÚNG là **(1), (3), (6), (7), (10)**:\n• Điểm biên có thể nằm trong $\\varepsilon$-lân cận của 2 core khác cụm $\\Rightarrow$ đổi thứ tự duyệt có thể làm điểm biên đổi cụm, nhưng **KHÔNG đổi số lượng cụm** (nên câu 11 sai).\n• Tăng `MinPts` chỉ có thể giảm/giữ nguyên số core (câu 2 sai); điểm tạm gán noise vẫn có thể thành border sau này (câu 4 sai); K-means chỉ hội tụ cục bộ nên SSE khác nhau theo khởi tạo (câu 5 sai).\n• Single linkage thỏa tính đơn điệu khoảng cách gộp (câu 6 đúng) và dendrogram có tính lồng nhau (câu 7 đúng); tăng $\\varepsilon$ mở rộng vùng phủ nên noise có thể đủ $\\ge \\text{MinPts}$ thành core (câu 10 đúng).'
       }
     ]
@@ -470,25 +482,25 @@ window.KPDL_QUIZZES = [
         explanation: '$\\text{SplitInfo}(B) = -0.4\\log_2 0.4 - 0.3\\log_2 0.3 - 0.3\\log_2 0.3 \\approx 1.5710 \\Rightarrow \\text{GainRatio}(B) = \\frac{0.12612}{1.57095} \\approx 0.0803$.'
       },
       {
-        num: 7, pts: 1.2, type: 'single',
-        prompt: 'Nếu xây dựng cây quyết định theo thuật toán CART, bạn sẽ chọn thuộc tính tiếp theo để chia là A?',
-        options: ['True', 'False'],
-        answer: [1],
-        explanation: 'CART chọn thuộc tính có $\\text{Gini}_{\\text{split}}$ **NHỎ NHẤT**. Vì $\\text{Gini}(B) = 0.5958 < \\text{Gini}(A) = 0.6292$, CART chọn **B** $\\Rightarrow$ **False**.'
+        num: 7, pts: 1.2, type: 'tf',
+        prompt: 'Xác định Đúng / Sai cho nhận định về thuật toán CART:',
+        options: ['Nếu xây dựng cây quyết định theo thuật toán CART, bạn sẽ chọn thuộc tính tiếp theo để chia là A.'],
+        tf: [false],
+        explanation: 'CART chọn thuộc tính có $\\text{Gini}_{\\text{split}}$ **NHỎ NHẤT**. Vì $\\text{Gini}(B) = 0.5958 < \\text{Gini}(A) = 0.6292$, CART chọn **B** $\\Rightarrow$ **Sai**.'
       },
       {
-        num: 8, pts: 1.2, type: 'single',
-        prompt: 'Nếu xây dựng cây quyết định theo thuật toán ID3, bạn sẽ chọn thuộc tính tiếp theo để chia là A?',
-        options: ['True', 'False'],
-        answer: [1],
-        explanation: 'ID3 chọn thuộc tính có **IG LỚN NHẤT**. Vì $\\text{IG}(B) = 0.1261 > \\text{IG}(A) = 0.0589$, ID3 chọn **B** $\\Rightarrow$ **False**.'
+        num: 8, pts: 1.2, type: 'tf',
+        prompt: 'Xác định Đúng / Sai cho nhận định về thuật toán ID3:',
+        options: ['Nếu xây dựng cây quyết định theo thuật toán ID3, bạn sẽ chọn thuộc tính tiếp theo để chia là A.'],
+        tf: [false],
+        explanation: 'ID3 chọn thuộc tính có **IG LỚN NHẤT**. Vì $\\text{IG}(B) = 0.1261 > \\text{IG}(A) = 0.0589$, ID3 chọn **B** $\\Rightarrow$ **Sai**.'
       },
       {
-        num: 9, pts: 1.2, type: 'single',
-        prompt: 'Nếu xây dựng cây quyết định theo thuật toán C4.5, bạn sẽ chọn thuộc tính tiếp theo để chia là A?',
-        options: ['True', 'False'],
-        answer: [1],
-        explanation: 'C4.5 chọn thuộc tính có **Gain Ratio LỚN NHẤT**. Vì $\\text{GainRatio}(B) = 0.0803 > \\text{GainRatio}(A) = 0.0606$, C4.5 vẫn chọn **B** $\\Rightarrow$ **False**.'
+        num: 9, pts: 1.2, type: 'tf',
+        prompt: 'Xác định Đúng / Sai cho nhận định về thuật toán C4.5:',
+        options: ['Nếu xây dựng cây quyết định theo thuật toán C4.5, bạn sẽ chọn thuộc tính tiếp theo để chia là A.'],
+        tf: [false],
+        explanation: 'C4.5 chọn thuộc tính có **Gain Ratio LỚN NHẤT**. Vì $\\text{GainRatio}(B) = 0.0803 > \\text{GainRatio}(A) = 0.0606$, C4.5 vẫn chọn **B** $\\Rightarrow$ **Sai**.'
       }
     ]
   }

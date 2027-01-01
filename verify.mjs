@@ -14,7 +14,8 @@ const {
   parseNumericAnswer,
   gradeQuestion,
   gradeQuizQuestion,
-  buildMockExam,
+  getCalcTopicQuestions,
+  buildFinalMockExam,
 } = require(path.join(dir, 'app.js'));
 
 const sandbox = { window: { KPDL_LESSONS: [], katex } };
@@ -114,34 +115,57 @@ for (const lesson of lessons) {
   totalExamples += lessonExamples;
 }
 
-// Verify imported exercise suite (1,000 Q + 50 guides + 65 self-checks)
-assert.equal(EX.questions.length, 1000, 'Expected 1,000 imported questions');
+// Verify final-exam-aligned exercise suite (1,018 Q = 566 single + 166 True/False + 286 numeric; ZERO multi-select!)
+assert.equal(EX.questions.length, 1018, 'Expected 1,018 exercises');
 const counts = [0, 0, 0];
-EX.questions.forEach((q) => counts[questionType(q)]++);
-assert.deepEqual(counts, [560, 160, 280], `Unexpected question type split: ${counts}`);
+EX.questions.forEach((q) => {
+  const t = questionType(q);
+  counts[t]++;
+  if (t === 0) assert.equal(q.a.length, 1, `Single-choice #${q.id + 1} must have exactly 1 answer`);
+  if (t === 1) assert.equal(q.tf.length, q.o.length, `True/False #${q.id + 1} tf length mismatch`);
+});
+assert.deepEqual(counts, [566, 166, 286], `Unexpected question type split: ${counts}`);
+const guideGroups = Object.keys(EX.manualData).length;
 const guideCount = Object.values(EX.manualData).reduce((s, a) => s + a.length, 0);
 const scCount = Object.values(EX.selfCheckBook).reduce((s, a) => s + a.length, 0);
-assert.equal(guideCount, 50, 'Expected 50 worked guides');
+assert.equal(guideGroups, 11, 'Expected all 11 final-exam calculation guide groups');
+assert.equal(guideCount, 57, 'Expected 57 worked guides');
 assert.equal(scCount, 65, 'Expected 65 self-check scenarios');
+// Ensure ZERO multi-select left in selfCheckBook
+for (const u of Object.values(EX.selfCheckBook).flat()) {
+  assert.ok(Array.isArray(u.tf) || u.key.length === 1, `Self-check "${u.title}" must be single-choice or Đúng/Sai`);
+}
+// Verify all 11 calculation topics have >= 6 numeric questions
+assert.equal(EX.finalExamSpec.calcTopics.length, 11, 'Expected 11 calculation topics');
+for (const ct of EX.finalExamSpec.calcTopics) {
+  assert.ok(getCalcTopicQuestions(EX.questions, ct).length >= 6, `Too few numeric Qs for calc topic ${ct.id}`);
+}
 
-// Unit-test grading & mock exam generation
+// Unit-test grading across all 3 official exam formats + 40q weighted final mock exam
 assert.equal(parseNumericAnswer('7,4'), 7.4);
 assert.equal(parseNumericAnswer('-0.625'), -0.625);
 assert.ok(Number.isNaN(parseNumericAnswer('7/4')));
 assert.ok(gradeQuestion(EX.questions[0], EX.questions[0].a), 'Single-choice correct answer should pass');
 assert.ok(!gradeQuestion(EX.questions[0], [(EX.questions[0].a[0] + 1) % 4]), 'Single-choice wrong answer should fail');
-const qMulti = EX.questions.find((q) => questionType(q) === 1);
-assert.ok(gradeQuestion(qMulti, qMulti.a.slice().reverse()), 'Multi-choice order-independent should pass');
-assert.ok(!gradeQuestion(qMulti, [qMulti.a[0]]), 'Multi-choice partial should fail');
+const qTf = EX.questions.find((q) => questionType(q) === 1);
+const qTfRight = Object.fromEntries(qTf.tf.map((v, i) => [i, v]));
+const qTfWrong = { ...qTfRight, 0: !qTf.tf[0] };
+assert.ok(gradeQuestion(qTf, qTfRight), 'True/False all-correct should pass');
+assert.ok(!gradeQuestion(qTf, qTfWrong), 'True/False with 1 flipped statement should fail');
 const qNum = EX.questions.find((q) => q.id === 360);
 assert.ok(gradeQuestion(qNum, '7,4') && gradeQuestion(qNum, '7.4004'), 'Numeric comma/tolerance should pass');
 assert.ok(!gradeQuestion(qNum, '7.45'), 'Numeric outside tolerance should fail');
 
-const mock55 = buildMockExam(EX.questions);
-assert.equal(mock55.length, 55, 'Mock exam must have 55 questions');
-assert.equal(mock55.reduce((s, q) => s + questionWeight(q), 0), 70, 'Mock exam must total 70 points');
+const finalMock = buildFinalMockExam(EX.questions, EX.finalExamSpec);
+assert.equal(finalMock.length, 40, 'Final mock exam must have 40 questions');
+assert.equal(finalMock.filter((q) => questionType(q) === 2).length, 15, 'Final mock must have 15 numeric questions');
+assert.equal(finalMock.filter((q) => questionType(q) === 0).length, 15, 'Final mock must have 15 single-choice questions');
+assert.equal(finalMock.filter((q) => questionType(q) === 1).length, 10, 'Final mock must have 10 True/False questions');
+assert.equal(finalMock.reduce((s, q) => s + questionWeight(q), 0), 55, 'Final mock must total 55 points');
+const mockTheoryLow = finalMock.filter((q) => questionType(q) !== 2 && [6, 7, 8].includes(q.lesson)).length;
+assert.ok(mockTheoryLow <= 3, `DL/NLP/RS theory questions should be fewer (${mockTheoryLow})`);
 
-// Verify 8 classroom quizzes mapped strictly to lessons 2, 3, 4, 5, 6, 7 (no quizzes for 1, 8, 9, 10)
+// Verify 8 classroom quizzes strictly use the 3 official formats (numeric, single, tf — ZERO multi/essay)
 assert.equal(QUIZZES.length, 8, 'Expected 8 classroom quizzes');
 const quizLessonNums = [...new Set(QUIZZES.map((qz) => qz.lessonNumber))].sort((a, b) => a - b);
 assert.deepEqual(quizLessonNums, [2, 3, 4, 5, 6, 7], 'Only lessons 2..7 should have quizzes');
@@ -154,18 +178,21 @@ for (const qz of QUIZZES) {
   }
   for (const q of qz.questions) {
     totalQuizQuestions++;
+    assert.ok(['numeric', 'single', 'tf'].includes(q.type), `Quiz ${qz.id}/q${q.num} must use numeric|single|tf, got ${q.type}`);
     validateInlineMathAndMarkdown(q.prompt, `${qz.id}/q${q.num}`);
     validateInlineMathAndMarkdown(q.explanation, `${qz.id}/q${q.num}`);
     if (q.type === 'numeric') {
       assert.ok(gradeQuizQuestion(q, String(q.answer)), `Exact numeric answer should pass ${qz.id}/q${q.num}`);
       assert.ok(gradeQuizQuestion(q, String(q.answer).replace('.', ',')), `Comma decimal should pass ${qz.id}/q${q.num}`);
       assert.ok(!gradeQuizQuestion(q, String(q.answer + (q.margin || 0) + 1)), `Wrong numeric should fail ${qz.id}/q${q.num}`);
-    } else if (q.type === 'single' || q.type === 'multi') {
-      assert.ok(gradeQuizQuestion(q, q.answer), `Correct option(s) should pass ${qz.id}/q${q.num}`);
-      assert.ok(!gradeQuizQuestion(q, []), `Empty option(s) should fail ${qz.id}/q${q.num}`);
-    } else if (q.type === 'essay') {
-      assert.equal(gradeQuizQuestion(q, 'test'), null, `Essay should return null (self-check)`);
-      validateInlineMathAndMarkdown(q.sampleAnswer, `${qz.id}/q${q.num}`);
+    } else if (q.type === 'single') {
+      assert.equal(q.answer.length, 1, `Quiz single ${qz.id}/q${q.num} must have 1 answer`);
+      assert.ok(gradeQuizQuestion(q, q.answer), `Correct single option should pass ${qz.id}/q${q.num}`);
+      assert.ok(!gradeQuizQuestion(q, []), `Empty option should fail ${qz.id}/q${q.num}`);
+    } else if (q.type === 'tf') {
+      const rightMap = Object.fromEntries(q.tf.map((v, i) => [i, v]));
+      assert.ok(gradeQuizQuestion(q, rightMap), `Correct Đúng/Sai map should pass ${qz.id}/q${q.num}`);
+      assert.ok(!gradeQuizQuestion(q, { ...rightMap, 0: !q.tf[0] }), `Flipped Đúng/Sai should fail ${qz.id}/q${q.num}`);
     }
   }
 }
@@ -212,36 +239,39 @@ vm.runInContext(fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), uiBox, { file
 // 1. Theory view renders KaTeX + GIF + SVG
 assert.ok(els['app-root'].innerHTML.includes('katex') && els['app-root'].innerHTML.includes('kdd-pipeline.gif') && els['app-root'].innerHTML.includes('bi-pyramid.svg'), 'Lesson 1 must render KaTeX, GIF, and SVG');
 
-// 2. Switch to Practice tab -> 1000-question bank
+// 2. Switch to Practice tab -> default Đề cương & Từng bài view with all 11 calc topics + 6 lesson groups
 const clickRoot = (dataset) => listeners.root.click({ target: { closest: () => ({ dataset }) } });
 listeners.navP.click();
-assert.ok(els['app-root'].innerHTML.includes('1000') && els['app-root'].innerHTML.includes('#1'), 'Practice bank should render 1,000 questions');
+assert.ok(els['app-root'].innerHTML.includes('Bag-of-Words và TF-IDF') && els['app-root'].innerHTML.includes('Thi thử chuẩn cuối kỳ (40 câu'), 'Syllabus view should show all 11 calc topics and final mock exam');
+assert.ok(!els['app-root'].innerHTML.includes('Chọn nhiều'), 'No multi-select label should appear anywhere');
 
-// 3. Search #361 in bank
+// 3. Switch to Bank subtab & search #361
+clickRoot({ action: 'practice-tab', tab: 'bank' });
+assert.ok(els['app-root'].innerHTML.includes('1018') && els['app-root'].innerHTML.includes('#1'), 'Practice bank should render 1,018 questions');
 listeners.root.input({ target: { id: 'bank-search', value: '#361', selectionStart: 4 } });
 assert.ok(els['app-root'].innerHTML.includes('Khớp 1 câu') && els['app-root'].innerHTML.includes('#361'), 'Bank search #361 should match exact question');
 
-// 4. Launch 55q mock exam, check numeric answer, submit
-clickRoot({ action: 'start-mock55' });
-assert.ok(els['app-root'].innerHTML.includes('Câu 1 / 55') && els['app-root'].innerHTML.includes('0 / 70 điểm'), '55q/70pt mock exam should render');
+// 4. Launch 40q final mock exam (55 pts), submit
+clickRoot({ action: 'start-final-mock' });
+assert.ok(els['app-root'].innerHTML.includes('Câu 1 / 40') && els['app-root'].innerHTML.includes('0 / 55 điểm'), '40q/55pt final mock exam should render');
 clickRoot({ action: 'session-submit' });
-assert.ok(els['app-root'].innerHTML.includes('KẾT QUẢ') && els['app-root'].innerHTML.includes('Kết quả theo bài học'), 'Submitted session should show summary');
+assert.ok(els['app-root'].innerHTML.includes('KẾT QUẢ') && els['app-root'].innerHTML.includes('Đúng / Sai (1đ)'), 'Submitted session should show summary with 3 official types');
 
-// 5. Switch to Guides (50) and Self-Check (65)
+// 5. Switch to Guides (57 across 11 topics) and Self-Check (65)
 clickRoot({ action: 'practice-tab', tab: 'guides' });
-assert.ok(els['app-root'].innerHTML.includes('50 Dạng bài tập') && els['app-root'].innerHTML.includes('Trung bình cộng'), 'Guides tab should render');
+assert.ok(els['app-root'].innerHTML.includes('57 Bài mẫu') && els['app-root'].innerHTML.includes('11 chuyên đề'), 'Guides tab should render 57 guides across 11 topics');
 clickRoot({ action: 'practice-tab', tab: 'selfcheck' });
 assert.ok(els['app-root'].innerHTML.includes('65 Tình huống') && els['app-root'].innerHTML.includes('Từ dữ liệu đến tri thức'), 'Self-check tab should render');
 
-// 6. Switch to Quiz tab -> verify sidebar omits lessons without quizzes, select Quiz 10, fill & submit
+// 6. Switch to Quiz tab -> verify sidebar omits lessons without quizzes, select Quiz 10, answer numeric + Đúng/Sai & submit
 listeners.navQ.click();
 assert.ok(els['app-root'].innerHTML.includes('Quiz 3: Hiểu dữ liệu') && els['app-root'].innerHTML.includes('Quiz 10: Phân lớp (2)'), 'Quiz tab should list all 8 quizzes');
 assert.ok(!els['app-root'].innerHTML.includes('Bài 1 ·') && !els['app-root'].innerHTML.includes('Bài 8 ·') && !els['app-root'].innerHTML.includes('Bài 9 ·') && !els['app-root'].innerHTML.includes('Bài 10 ·'), 'Lessons without quizzes must not appear in Quiz sidebar');
 clickRoot({ action: 'select-quiz', id: 'quiz-10' });
-assert.ok(els['app-root'].innerHTML.includes('Node N5 (30)') && els['app-root'].innerHTML.includes('Gain Ratio (B)'), 'Quiz 10 should render decision-tree SVG and questions');
+assert.ok(els['app-root'].innerHTML.includes('Node N5 (30)') && els['app-root'].innerHTML.includes('Đúng / Sai'), 'Quiz 10 should render decision-tree SVG and Đúng/Sai questions');
 listeners.root.input({ target: { dataset: { quizInput: '0' }, value: '0.6292' } });
-clickRoot({ action: 'quiz-pick', q: '6', opt: '1' });
+clickRoot({ action: 'quiz-pick-tf', q: '6', orig: '0', val: '0' });
 clickRoot({ action: 'quiz-submit' });
-assert.ok(els['app-root'].innerHTML.includes('KẾT QUẢ · QUIZ 10') && els['app-root'].innerHTML.includes('2.2 / 10 điểm'), 'Quiz 10 submit should grade Q1 (1pt) + Q7 (1.2pt) = 2.2/10');
+assert.ok(els['app-root'].innerHTML.includes('KẾT QUẢ · QUIZ 10') && els['app-root'].innerHTML.includes('2.2 / 10 điểm'), 'Quiz 10 submit should grade Q1 (1pt) + Q7 Đúng/Sai (1.2pt) = 2.2/10');
 
-console.log(`PASS: 10 lessons (${totalSections} sections, ${totalExamples} examples, ${totalGifs} GIFs, ${totalImgs} SVGs, ${displayMathCount} display + ${inlineMathCount} inline KaTeX formulas) + 1,000 exercises + 50 guides + 65 scenarios + 8 quizzes (${totalQuizQuestions} questions) verified.`);
+console.log(`PASS: 10 lessons + 1,018 exercises (566 single, 166 Đúng/Sai, 286 numeric, 0 multi-select) + 11 calc guides (57 worked examples) + 65 scenarios + 8 quizzes (58 Qs) verified.`);

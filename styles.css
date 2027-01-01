@@ -1451,7 +1451,171 @@ code {
   flex-wrap: wrap;
 }
 
+/* True / False (Đúng / Sai) Statements */
+.tf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.tf-row.tf-ok {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+}
+
+.tf-row.tf-bad {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.tf-stmt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14.3px;
+  line-height: 1.5;
+  flex: 1;
+  min-width: 0;
+}
+
+.tf-btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tf-btn {
+  padding: 6px 13px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-code);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.tf-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--text-strong);
+}
+
+.tf-btn:disabled {
+  cursor: default;
+}
+
+.tf-btn.selected {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: #fff;
+}
+
+.tf-btn.correct {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #fff;
+}
+
+.tf-btn.wrong {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+/* Final Exam Syllabus Dashboard */
+.syllabus-banner {
+  border: 1.5px solid var(--primary-border);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(17, 24, 39, 0.96));
+  margin-bottom: 16px;
+}
+
+.syllabus-banner h2 {
+  margin: 6px 0 8px;
+  font-size: 20px;
+  color: var(--text-strong);
+}
+
+.syllabus-section {
+  margin-bottom: 16px;
+}
+
+.syllabus-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.syllabus-section-head h3 {
+  margin: 0;
+  font-size: 16.5px;
+  color: var(--text-strong);
+}
+
+.syllabus-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.syllabus-item {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.syllabus-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.syllabus-item-title {
+  font-size: 14.2px;
+  font-weight: 700;
+  color: var(--text-strong);
+  line-height: 1.4;
+}
+
+.syllabus-item-meta {
+  font-size: 12.6px;
+  color: var(--text-muted);
+}
+
 @media (max-width: 980px) {
+  .syllabus-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tf-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tf-btns {
+    justify-content: flex-end;
+  }
   .study-layout,
   .exam-active-layout,
   .summary-grid {
