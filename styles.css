@@ -581,10 +581,10 @@ code {
 }
 
 .formula-item-label {
-  font-size: 12.8px;
+  font-size: 13.4px;
   font-weight: 700;
-  color: var(--text-muted);
-  margin-bottom: 4px;
+  color: var(--text-strong);
+  margin-bottom: 6px;
 }
 
 .formula-math {
