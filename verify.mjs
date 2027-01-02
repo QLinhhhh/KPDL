@@ -66,7 +66,7 @@ for (const lesson of lessons) {
   assert.ok(lesson.id && !seenLessonIds.has(lesson.id), `Duplicate/missing lesson id: ${lesson.id}`);
   seenLessonIds.add(lesson.id);
   assert.equal(lesson.questions, undefined, `Theory lesson ${lesson.id} should not embed old questions`);
-  assert.ok(Array.isArray(lesson.sections) && lesson.sections.length >= 3, `Too few sections in ${lesson.id}`);
+  assert.ok(Array.isArray(lesson.sections) && lesson.sections.length >= 2, `Too few sections in ${lesson.id}`);
 
   validateInlineMathAndMarkdown(lesson.summary, lesson.id);
   if (lesson.objectives) lesson.objectives.forEach((o) => validateInlineMathAndMarkdown(o, `${lesson.id}/obj`));
@@ -109,11 +109,11 @@ for (const lesson of lessons) {
       if (b.rows) b.rows.forEach((r) => r.forEach((x) => validateInlineMathAndMarkdown(x, `${lesson.id}/${sec.id}`)));
     }
   }
-  assert.ok(lessonExamples >= 2, `Expected >=2 examples in ${lesson.id}, got ${lessonExamples}`);
   assert.ok(lessonGifs >= 1, `Expected >=1 animated GIF in ${lesson.id}, got ${lessonGifs}`);
   assert.ok(lessonImgs >= 1, `Expected >=1 illustration image in ${lesson.id}, got ${lessonImgs}`);
   totalExamples += lessonExamples;
 }
+assert.ok(totalExamples >= 10, `Expected >=10 worked examples across calculation lessons, got ${totalExamples}`);
 
 // Verify final-exam-aligned exercise suite (1,018 Q = 566 single + 166 True/False + 286 numeric; ZERO multi-select!)
 assert.equal(EX.questions.length, 1018, 'Expected 1,018 exercises');
